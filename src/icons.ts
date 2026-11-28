@@ -136,19 +136,52 @@ export function tokenGlyphSvg(
     const gs = size / 10;
     return `<g class="token-temple${occupied ? ' occupied' : ''}">
       <g transform="scale(${gs.toFixed(3)})">
-        <ellipse cx="0.2" cy="6.45" rx="6.5" ry="1.2" fill="#1a1410" opacity="0.3"/>
-        <rect x="-5.7" y="5.15" width="11.4" height="0.9" rx="0.1" fill="var(--house-plaster-lo)" stroke="var(--house-ink)" stroke-width="0.35"/>
-        <rect x="-5.25" y="4.4" width="10.5" height="0.85" rx="0.1" fill="var(--house-plaster)" stroke="var(--house-ink)" stroke-width="0.32"/>
-        <rect x="-3.55" y="0.45" width="7.1" height="4.0" rx="0.12" fill="var(--house-plaster)" stroke="var(--house-ink)" stroke-width="0.4"/>
-        <rect x="-3.55" y="0.45" width="7.1" height="1.05" fill="var(--house-plaster-hi)" opacity="0.5"/>
-        <path d="M-0.7 5.05 V1.85 Q-0.7 1.25 0 1.25 Q0.7 1.25 0.7 1.85 V5.05 Z" fill="var(--house-door)" stroke="var(--house-ink)" stroke-width="0.28"/>
-        <rect x="-4.85" y="0.55" width="0.95" height="3.9" rx="0.12" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28"/>
-        <rect x="-2.05" y="0.55" width="0.95" height="3.9" rx="0.12" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28"/>
-        <rect x="1.1" y="0.55" width="0.95" height="3.9" rx="0.12" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28"/>
-        <rect x="3.9" y="0.55" width="0.95" height="3.9" rx="0.12" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28"/>
-        <rect x="-5.45" y="-0.2" width="10.9" height="0.75" rx="0.1" fill="var(--house-plaster-lo)" stroke="var(--house-ink)" stroke-width="0.35"/>
-        <path d="M-5.85 0.05 L0 -4.95 L5.85 0.05 Z" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.48" stroke-linejoin="round"/>
-        <path d="M-3.7 -1.7 L0 -4.35 L3.7 -1.7 Z" fill="var(--house-plaster)" opacity="0.55"/>
+        <ellipse cx="0.2" cy="6.45" rx="6.7" ry="1.25" fill="#1a1410" opacity="0.3"/>
+        <g transform="translate(-1.2,0.2) scale(0.92)">
+          <path d="M-6.95 5.9 C-7.7 1.6 -7.25 -3.35 -6.4 -6.55 C-6.05 -7.7 -5.45 -7.7 -5.1 -6.55 C-4.25 -3.35 -3.8 1.6 -4.55 5.9 Z" fill="var(--house-cypress)"/>
+          <path d="M-6.55 -1.1 C-6.4 -3.4 -6.15 -5.35 -5.75 -6.35 C-5.55 -6.2 -5.4 -5.2 -5.35 -3.4 C-5.3 -1.5 -5.45 0.55 -5.7 2.2 Z" fill="var(--house-cypress-hi)" opacity="0.45"/>
+          <rect x="-5.95" y="5.55" width="0.9" height="1.2" rx="0.12" fill="var(--house-ink)"/>
+        </g>
+        <rect x="-6.05" y="5.25" width="12.1" height="0.8" rx="0.1" fill="var(--house-plaster-lo)" stroke="var(--house-ink)" stroke-width="0.35"/>
+        <rect x="-5.5" y="4.55" width="11" height="0.75" rx="0.1" fill="var(--house-plaster)" stroke="var(--house-ink)" stroke-width="0.32"/>
+        <rect x="-5.05" y="3.95" width="10.1" height="0.65" rx="0.1" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.32"/>
+        <rect x="-3.35" y="0.05" width="6.7" height="3.9" rx="0.12" fill="var(--house-plaster)" stroke="var(--house-ink)" stroke-width="0.4"/>
+        <rect x="-3.35" y="0.05" width="6.7" height="0.95" fill="var(--house-plaster-hi)" opacity="0.55"/>
+        <rect x="-3.35" y="3.15" width="6.7" height="0.8" fill="var(--house-plaster-lo)" opacity="0.38"/>
+        <path d="M-0.8 3.95 V1.35 Q-0.8 0.7 0 0.7 Q0.8 0.7 0.8 1.35 V3.95 Z" fill="var(--house-door)" stroke="var(--house-ink)" stroke-width="0.28"/>
+        <g fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28">
+          <g transform="translate(-4.2,0)">
+            <rect x="-0.62" y="3.52" width="1.24" height="0.48" rx="0.08" fill="var(--house-plaster-lo)"/>
+            <rect x="-0.42" y="0.15" width="0.84" height="3.42" rx="0.1"/>
+            <rect x="-0.26" y="0.3" width="0.22" height="3.12" rx="0.06" fill="var(--house-plaster-hi)" stroke="none" opacity="0.7"/>
+            <rect x="-0.65" y="-0.2" width="1.3" height="0.42" rx="0.08" fill="var(--house-plaster)"/>
+          </g>
+          <g transform="translate(-1.4,0)">
+            <rect x="-0.62" y="3.52" width="1.24" height="0.48" rx="0.08" fill="var(--house-plaster-lo)"/>
+            <rect x="-0.42" y="0.15" width="0.84" height="3.42" rx="0.1"/>
+            <rect x="-0.26" y="0.3" width="0.22" height="3.12" rx="0.06" fill="var(--house-plaster-hi)" stroke="none" opacity="0.7"/>
+            <rect x="-0.65" y="-0.2" width="1.3" height="0.42" rx="0.08" fill="var(--house-plaster)"/>
+          </g>
+          <g transform="translate(1.4,0)">
+            <rect x="-0.62" y="3.52" width="1.24" height="0.48" rx="0.08" fill="var(--house-plaster-lo)"/>
+            <rect x="-0.42" y="0.15" width="0.84" height="3.42" rx="0.1"/>
+            <rect x="-0.26" y="0.3" width="0.22" height="3.12" rx="0.06" fill="var(--house-plaster-hi)" stroke="none" opacity="0.7"/>
+            <rect x="-0.65" y="-0.2" width="1.3" height="0.42" rx="0.08" fill="var(--house-plaster)"/>
+          </g>
+          <g transform="translate(4.2,0)">
+            <rect x="-0.62" y="3.52" width="1.24" height="0.48" rx="0.08" fill="var(--house-plaster-lo)"/>
+            <rect x="-0.42" y="0.15" width="0.84" height="3.42" rx="0.1"/>
+            <rect x="-0.26" y="0.3" width="0.22" height="3.12" rx="0.06" fill="var(--house-plaster-hi)" stroke="none" opacity="0.7"/>
+            <rect x="-0.65" y="-0.2" width="1.3" height="0.42" rx="0.08" fill="var(--house-plaster)"/>
+          </g>
+        </g>
+        <rect x="-5.35" y="-0.95" width="10.7" height="0.85" rx="0.1" fill="var(--house-plaster-lo)" stroke="var(--house-ink)" stroke-width="0.35"/>
+        <rect x="-5.35" y="-0.95" width="10.7" height="0.28" fill="var(--house-plaster-hi)" opacity="0.55"/>
+        <rect x="-5.55" y="-1.15" width="11.1" height="0.32" rx="0.08" fill="var(--house-plaster)" stroke="var(--house-ink)" stroke-width="0.28"/>
+        <path d="M-5.75 -0.85 L0 -5.7 L5.75 -0.85 Z" fill="var(--house-plaster-lo)" stroke="var(--house-ink)" stroke-width="0.48" stroke-linejoin="round"/>
+        <path d="M-3.85 -1.55 L0 -4.95 L3.85 -1.55 Z" fill="var(--house-plaster-hi)"/>
+        <circle cx="0" cy="-2.9" r="0.72" fill="var(--house-roof)" stroke="var(--house-ink)" stroke-width="0.22"/>
+        <path d="M-0.7 -5.5 L0 -6.25 L0.7 -5.5 Z" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28" stroke-linejoin="round"/>
       </g>
     </g>`;
   }
