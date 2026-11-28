@@ -132,6 +132,26 @@ export function tokenGlyphSvg(
       </g>
     </g>`;
   }
+  if (type === 'temple') {
+    const gs = size / 10;
+    return `<g class="token-temple${occupied ? ' occupied' : ''}">
+      <g transform="scale(${gs.toFixed(3)})">
+        <ellipse cx="0.2" cy="6.45" rx="6.5" ry="1.2" fill="#1a1410" opacity="0.3"/>
+        <rect x="-5.7" y="5.15" width="11.4" height="0.9" rx="0.1" fill="var(--house-plaster-lo)" stroke="var(--house-ink)" stroke-width="0.35"/>
+        <rect x="-5.25" y="4.4" width="10.5" height="0.85" rx="0.1" fill="var(--house-plaster)" stroke="var(--house-ink)" stroke-width="0.32"/>
+        <rect x="-3.55" y="0.45" width="7.1" height="4.0" rx="0.12" fill="var(--house-plaster)" stroke="var(--house-ink)" stroke-width="0.4"/>
+        <rect x="-3.55" y="0.45" width="7.1" height="1.05" fill="var(--house-plaster-hi)" opacity="0.5"/>
+        <path d="M-0.7 5.05 V1.85 Q-0.7 1.25 0 1.25 Q0.7 1.25 0.7 1.85 V5.05 Z" fill="var(--house-door)" stroke="var(--house-ink)" stroke-width="0.28"/>
+        <rect x="-4.85" y="0.55" width="0.95" height="3.9" rx="0.12" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28"/>
+        <rect x="-2.05" y="0.55" width="0.95" height="3.9" rx="0.12" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28"/>
+        <rect x="1.1" y="0.55" width="0.95" height="3.9" rx="0.12" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28"/>
+        <rect x="3.9" y="0.55" width="0.95" height="3.9" rx="0.12" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.28"/>
+        <rect x="-5.45" y="-0.2" width="10.9" height="0.75" rx="0.1" fill="var(--house-plaster-lo)" stroke="var(--house-ink)" stroke-width="0.35"/>
+        <path d="M-5.85 0.05 L0 -4.95 L5.85 0.05 Z" fill="var(--house-plaster-hi)" stroke="var(--house-ink)" stroke-width="0.48" stroke-linejoin="round"/>
+        <path d="M-3.7 -1.7 L0 -4.35 L3.7 -1.7 Z" fill="var(--house-plaster)" opacity="0.55"/>
+      </g>
+    </g>`;
+  }
   if (type === 'tree') {
     const gs = size / 10;
     const left = hp ?? PALISADE_HP;

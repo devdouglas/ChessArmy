@@ -125,6 +125,7 @@ Editor paints the whole grid. Click a placed unit to turn it one hex face (saved
 | **Pikes** | 1 damage to enemies that **enter** the hex. |
 | **Wall** | Impassable, blocks LOS, splash-breakable. |
 | **House** | Same as wall, house graphic. Paint onto a unit in the editor to garrison them at kickoff. Occupant can shoot out and leave; after they exit, nobody can enter. |
+| **Temple** | Same attributes and behaviour as a house, with a distinct temple graphic. Paint onto a unit in the editor to garrison them at kickoff. Occupant can shoot out and leave; after they exit, nobody can enter. |
 | **Palisade** | Fence, **3 HP**. Melee attack strength chips it (Attack +1 counts; 3 attack fells it in one hit). Charge/splash also. Random maps use these instead of walls. |
 | **Tree** | Same as palisade, tree graphic. |
 | **Forest** | Three trees, no hex fill/stroke. Walkable cover — units render behind the trees. Incoming shots chip the wood (3 HP, same as palisade); occupant unharmed until felled. Shoot out OK. Charge cannot pass through. **Can hide** units are invisible to enemies here until they move, attack, or are hit. |
@@ -249,7 +250,7 @@ Rules (short):
 - **Targets defenses** — shoot/melee wall or palisade on the hunt path.
 - **General does not dump into the army** — only the enemy general, or someone already in melee with him.
 - **Never capture flags** — unless that move hits the enemy general.
-- **Hold position** — when Attack is off: stay put. Turn only toward an enemy this piece can see. A ranged hit, or an enemy newly entering Sight, makes them move and try to attack. Hidden / forest / house cover does not trigger that contact, and a unit in cover is not pulled out by Sight.
+- **Hold position** — when Attack is off: stay put. Turn only toward an enemy this piece can see. A ranged hit, or an enemy newly entering Sight, makes them move and try to attack. Hidden / forest / house / temple cover does not trigger that contact, and a unit in cover is not pulled out by Sight.
 - **Activate the general last**
 - **Avoid skipping**
 - **Break palisades**

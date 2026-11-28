@@ -56,6 +56,7 @@ import {
   isForest,
   isPalisade,
   isWall,
+  isHouseToken,
   pieceVisible,
   pikesVisible,
   quietMoveOk,
@@ -3080,7 +3081,7 @@ function topTokenIndex(col: number, row: number): number {
     if (t.col !== col || t.row !== row) continue;
     last = i;
     if (t.type === 'forest' || t.type === 'grass') forest = i;
-    else if (t.type === 'house') house = i;
+    else if (isHouseToken(t.type)) house = i;
   }
   if (forest >= 0) return forest;
   if (house >= 0) return house;
@@ -5098,14 +5099,14 @@ function renderBoard(): string {
     const x = tp.x;
     const y = tp.y - (FLAT_GLYPH_TOKENS.has(t.type) ? cover : TOKEN_LIFT);
     const owner = flagOwnerForDraw(t);
-    const garrison = t.type === 'house' && occupiedHouse(t.col, t.row);
+    const garrison = isHouseToken(t.type) && occupiedHouse(t.col, t.row);
     const mark =
       t.type === 'palisade'
         ? palisadeObjectSvg(HEX_SIZE, cover, ori, t.hp)
         : t.type === 'bridge'
           ? bridgeObjectSvg(HEX_SIZE, cover, ori)
           : t.type === 'wall' ||
-              t.type === 'house' ||
+              isHouseToken(t.type) ||
               t.type === 'tree' ||
               t.type === 'forest' ||
               t.type === 'grass'
@@ -5123,7 +5124,7 @@ function renderBoard(): string {
     const tk = key({ col: t.col, row: t.row });
     if (t.type === 'grass') grassMarks.push({ tk, g, col: t.col, row: t.row });
     else if (t.type === 'forest') putTile(forestByTile, tk, g);
-    else if (t.type === 'house') putTile(houseByTile, tk, g);
+    else if (isHouseToken(t.type)) putTile(houseByTile, tk, g);
     else if (!editing && t.type === 'tutorial') tutorialSvg += g;
     else putTile(tokensByTile, tk, g);
   }
@@ -5249,7 +5250,7 @@ function renderBoard(): string {
       })
       .join('');
     const promos = chevronPromotionTokensOf(p);
-    // Rank stack (Vs + optional general star) above forest/house.
+    // Rank stack (Vs + optional general star) above forest/house/temple.
     if (promos.length > 0 || isGeneral) {
       promoSvg += `<g class="piece-promos" transform="translate(${x}, ${y})">${unitRankBadgesSvg(
         promos,
@@ -7506,7 +7507,7 @@ function tokenSwatchSvg(type: TokenType): string {
     <polygon points="${pts}" fill="var(--land)" stroke="var(--hex-stroke)" stroke-width="1.4" stroke-linejoin="miter"/>
     ${
       type === 'wall' ||
-      type === 'house' ||
+      isHouseToken(type) ||
       type === 'palisade' ||
       type === 'tree' ||
       type === 'forest' ||
@@ -7558,7 +7559,7 @@ function renderTokenPanel(): string {
   return `
     <section class="editor-panel editor-panel-tokens">
       <h3>Tile tokens</h3>
-      <p class="muted">Stack on a hex in paint order. Forest and house always sit on top.</p>
+      <p class="muted">Stack on a hex in paint order. Forest, house and temple always sit on top.</p>
       <div class="editor-brushes">
         ${tokens}
         <button type="button" class="brush token notouch${editorBrush === 'notouch' ? ' active' : ''}" data-brush="notouch">${noTouchSwatchSvg()}<span>Do not touch</span></button>
@@ -7751,11 +7752,11 @@ function renderLevelThumb(lvl: {
     if (t.type === 'tutorial') continue;
     const { x, y } = hexToPixel({ col: t.col, row: t.row }, size, ori);
     const garrison =
-      t.type === 'house' &&
+      isHouseToken(t.type) &&
       (lvl.armies ?? []).some((p) => p.col === t.col && p.row === t.row);
     const g = `<g transform="translate(${x + pad}, ${y + pad})">${
       t.type === 'wall' ||
-      t.type === 'house' ||
+      isHouseToken(t.type) ||
       t.type === 'palisade' ||
       t.type === 'tree' ||
       t.type === 'forest' ||
@@ -7766,7 +7767,7 @@ function renderLevelThumb(lvl: {
           : tokenGlyphSvg(t.type, size * 1.2)
     }${tokenIsNoTouch(t) ? noTouchMarkSvg(size * 0.55) : ''}</g>`;
     if (t.type === 'forest' || t.type === 'grass') forest += g;
-    else if (t.type === 'house') houses += g;
+    else if (isHouseToken(t.type)) houses += g;
     else hexes += g;
   }
   let dots = '';
@@ -8339,7 +8340,7 @@ function renderTerrainGenPanel(): string {
             ${layerRows}
           </div>
           <div class="tg-opts">
-            <label class="chk"><input type="checkbox" id="terrain-replace"${editorTerrainCfg.replace ? ' checked' : ''} /> Replace existing tiles, trees, houses + grass</label>
+            <label class="chk"><input type="checkbox" id="terrain-replace"${editorTerrainCfg.replace ? ' checked' : ''} /> Replace existing tiles, trees, houses, temples + grass</label>
             <label class="chk" title="Every slope is walkable (±1 steps)"><input type="checkbox" id="terrain-ramps"${editorTerrainCfg.ramps && !editorTerrainCfg.singleRamps ? ' checked' : ''} /> Ramps (±1 slopes)</label>
             <label class="chk" title="One ramp per plateau / mountain with no way down. Other cliffs stay cliffs."><input type="checkbox" id="terrain-single-ramps"${editorTerrainCfg.singleRamps ? ' checked' : ''} /> Single ramps</label>
             <label title="Generate, then copy one half onto the other so both sides are equal. Hexes with units, their clear radius and structures are skipped.">Mirror
@@ -8884,7 +8885,7 @@ function renderUnitEditor(): string {
           <dd><strong>AP / turn</strong> action points granted at turn start</dd>
           <dd><strong>Max AP spent / turn</strong> spend window (yellow on the AP bar). Stock default was formerly gain+1</dd>
           <dd><strong>Sight</strong> AI Hold only — not fog of war. How far this piece notices enemies for turning / contact. Walls and higher ground block; units, forest and long grass do not. Hill / plateau / mountain add like shoot. Always at least 1 more than move or shoot, whichever is longer</dd>
-          <dd><strong>Hide</strong> (ability) invisible to enemies while on forest / long grass / house. The Hide dock toggle shows only hideable dests. Breaks after the unit attacks or is hit, or moves over an open hex. A move that only crosses cover (forest / long grass) stays hidden, and the opponent does not see the step. Stepping onto cover again hides them. Owner still sees them. The hidden and exhausted icons follow the live status and leave when it ends</dd>
+          <dd><strong>Hide</strong> (ability) invisible to enemies while on forest / long grass / house / temple. The Hide dock toggle shows only hideable dests. Breaks after the unit attacks or is hit, or moves over an open hex. A move that only crosses cover (forest / long grass) stays hidden, and the opponent does not see the step. Stepping onto cover again hides them. Owner still sees them. The hidden and exhausted icons follow the live status and leave when it ends</dd>
           <dd><strong>Category</strong> Modern / Ancient / Futuristic — filter above. Stock Ancient: Archer, Javelin, Horse archer, Light cavalry, Chariot archer, Cohort, Hoplite, Elephant, Barbarian, Peasant, Builder, Dude, Wolf, Catapult, Ballista. Stock Modern: Soldier, Scout, Bazooka, Sniper, Tank, General, Tower, Dummy. Stock Futuristic: Fighter, Gunship, Bomber, Frigate, Cruiser, Dreadnought</dd>
           <dd><strong>Kit</strong> icon + pathing through pieces / infantry. Does not reset numbers. Water and climb are per-unit, not kit. Tower, Javelin, Horse archer, Dude, Wolf and the spaceship kits are glyph only</dd>
           <dd><strong>Abilities</strong> granted independently of kit. Hide / Javelin / Charge / Lunge / Build / Shields up / Bash / Berserk / Inspire replace the Special dock slot (a unit can have several). Build picks Trap, Palisade, Bridge, or Remove, then an adjacent hex. Shields up, Bash, Berserk, and Inspire fire when you press the button. Inspire (1 action, 1 turn) gives +1 attack / +1 armor to every same-side unit chained to the inspirer (not the inspirer itself unless a second source is in the chain); no stacking, lost when the chain breaks. Experimental: Generals inspire passively (localStorage chessarmy-exp-general-inspires = 0 turns it off). Lunge is also a promotion (grants the ability to zero-melee kits; thrust only along non-red melee faces). Inspire is also a promotion (grants the ability). Scout places the unit hidden at battle start (+2 map regenerates each in roguelite). Wealthy pays +1g after a win. Command is the General promotion, not an ability</dd>

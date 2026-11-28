@@ -2771,6 +2771,10 @@ button.primary:focus-visible {
   border-color: #d04a2c;
   color: #ecc888;
 }
+.editor-brushes .brush.temple.active {
+  border-color: #c4a060;
+  color: #f0e0b8;
+}
 .editor-brushes .brush.palisade.active {
   border-color: #c4a060;
   color: #e8c888;

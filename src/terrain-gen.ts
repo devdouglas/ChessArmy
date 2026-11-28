@@ -462,18 +462,19 @@ function mulberry32(seed: number): () => number {
 }
 
 /** Tokens wiped by `replace` — everything this generator can place, plus bridges (water goes away). */
-const REPLACED_TOKENS: ReadonlySet<TokenType> = new Set(['forest', 'tree', 'palisade', 'house', 'grass', 'bridge']);
+const REPLACED_TOKENS: ReadonlySet<TokenType> = new Set(['forest', 'tree', 'palisade', 'house', 'temple', 'grass', 'bridge']);
 /** Hexes with these are never painted over or raised. */
 const STRUCTURE_TOKENS: ReadonlySet<TokenType> = new Set([
   'wall',
   'house',
+  'temple',
   'flag',
   'board',
   'tutorial',
   'pikes',
 ]);
 /** Tokens that may not share a hex with a generated forest / tree / palisade / house. */
-const WOOD_TOKENS: ReadonlySet<TokenType> = new Set(['forest', 'tree', 'palisade', 'house', 'grass']);
+const WOOD_TOKENS: ReadonlySet<TokenType> = new Set(['forest', 'tree', 'palisade', 'house', 'temple', 'grass']);
 const HEIGHT_TERRAIN: Terrain[] = ['land', 'high', 'plateau', 'rock'];
 
 export type TerrainGenInput = {
@@ -912,7 +913,7 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
   placeWood('forest', 'forest', ['land', 'high']);
   placeWood('trees', 'tree', ['land', 'high']);
   placeWood('palisade', 'palisade', ['land', 'high', 'plateau']);
-  // Grass fills what is left — it never covers forest, trees, houses or palisades.
+  // Grass fills what is left — it never covers forest, trees, houses, temples or palisades.
   placeWood('grass', 'grass', ['land', 'high']);
 
   if (cfg.mirror !== 'off') {

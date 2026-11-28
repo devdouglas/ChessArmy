@@ -207,6 +207,7 @@ export const TOKEN_TYPES = [
   'pikes',
   'wall',
   'house',
+  'temple',
   'palisade',
   'tree',
   'forest',
@@ -237,6 +238,7 @@ export const TOKEN_LABEL: Record<TokenType, string> = {
   pikes: 'Pikes',
   wall: 'Wall',
   house: 'House',
+  temple: 'Temple',
   palisade: 'Palisade',
   tree: 'Tree',
   forest: 'Forest',
@@ -695,11 +697,11 @@ export function isSolidTerrain(t: Terrain): boolean {
 }
 
 export function isWallToken(type: TokenType | undefined): boolean {
-  return type === 'wall' || type === 'house';
+  return type === 'wall' || type === 'house' || type === 'temple';
 }
 
 export function isHouseToken(type: TokenType | undefined): boolean {
-  return type === 'house';
+  return type === 'house' || type === 'temple';
 }
 
 export function isPalisadeToken(type: TokenType | undefined): boolean {
@@ -723,7 +725,7 @@ export function isWoodHpToken(type: TokenType | undefined): boolean {
   return isPalisadeToken(type) || isForestToken(type);
 }
 
-/** Wall / house token (or leftover wall terrain) — blocks walk / LOS; rockets demolish. */
+/** Wall / house / temple token (or leftover wall terrain) — blocks walk / LOS; rockets demolish. */
 export function isWall(
   state: { tokens: TileToken[]; terrain: Terrain[][] },
   h: Hex,
@@ -778,7 +780,7 @@ export function isHideCover(
   return !!hexToken(state.tokens, h, (t) => isHideToken(t.type));
 }
 
-/** Tiles that hide a unit for Hold LOS: forest, long grass, or a house they're garrisoned in. */
+/** Tiles that hide a unit for Hold LOS: forest, long grass, or a house / temple they're garrisoned in. */
 export function isHideTile(
   state: { tokens: TileToken[] },
   h: Hex,
@@ -786,7 +788,7 @@ export function isHideTile(
   return isForest(state, h) || isGrass(state, h) || isHouse(state, h);
 }
 
-/** Hidden, or taking cover in forest / long grass / house — Hold LOS contact does not fire. */
+/** Hidden, or taking cover in forest / long grass / house / temple — Hold LOS contact does not fire. */
 export function hidesHoldLos(state: GameState, piece: Piece): boolean {
   if (isConcealed(state, piece)) return true;
   return isHideTile(state, { col: piece.col, row: piece.row });
@@ -993,6 +995,7 @@ export const BREAKABLE_OBSTACLE_TYPES = [
   'forest',
   'wall',
   'house',
+  'temple',
   'pikes',
   'bridge',
 ] as const;
@@ -4820,7 +4823,7 @@ export function rangeHighlights(state: GameState, pieceId: string): Highlight[] 
       if (d < shootMin || d + highTargetTax(state, h) > shootRange) continue;
       const terrain = terrainAt(state, h);
       if (terrain === 'rock' && !isWall(state, h)) continue; // can't shoot into rock
-      // Stone walls / houses: rockets only. Wood (palisade / tree) is a bullet target.
+      // Stone walls / houses / temples: rockets only. Wood (palisade / tree) is a bullet target.
       if (isWall(state, h) && !splash) continue;
       // Splash (bazooka/tank) can't impact on open water — bridges / cover are fine
       if (splash && inWater(state, h) && !isBlockedWalk(state, h)) continue;
@@ -5453,7 +5456,7 @@ function applyActionInner(state: GameState, action: Action): GameState {
         hitBits.push(hpBit(t, dmg.fatal, dmg.remaining, dmg.routed));
         dmgLines.push(dmgLine(next, t, splash, 0, origin, true));
       }
-      // Stone walls / houses still crumble under rockets; tile underneath stays.
+      // Stone walls / houses / temples still crumble under rockets; tile underneath stays.
       if (isWall(next, h)) {
         const tok = hexToken(next.tokens, h, (item) => isWallToken(item.type));
         const kind = tok?.type ?? 'wall';
