@@ -4,9 +4,11 @@ import {
   MAX_UNIT_PROMOTIONS,
   PROMOTION_TOKEN_TYPES,
   isPromotionToken,
+  promoFitsPiece,
   isStackablePromotion,
   sanitizeUnitTokens,
   statsOf,
+  UNIT_TOKEN_LABEL,
   unitTokensOf,
   withStory,
   type AiStyle,
@@ -26,6 +28,12 @@ import {
   type ArmyStamp,
 } from './map';
 import { distance } from './hex';
+import {
+  BLESSING_LABEL,
+  BLESSING_TYPES,
+  sanitizeBlessings,
+  type BlessingType,
+} from './blessings';
 import { sanitizePeriod, type Period } from './period';
 import { UNIT_STATS, UNIT_TYPES } from './roster';
 import {
@@ -33,9 +41,11 @@ import {
   getRogueConfig,
   getRogueProgress,
   promoAvailableInRun,
+  blessingAvailableInRun,
   recordRogueGold,
   recordRogueRunStarted,
   unitAvailableInRun,
+  type RogueGoalCfg,
 } from './roguelite-config';
 
 export const ROGUE_GOAL = 10;
@@ -74,11 +84,71 @@ export function rogueScoutRegenPer(): number {
   return getRogueConfig().globals.scoutRegenPer;
 }
 
-/** How many random enemy promotions to stamp for this battle (0 before L7). */
+/** The goal battle at exactly this battle number, if any. */
+export function rogueGoalAt(battle: number): RogueGoalCfg | null {
+  return getRogueConfig().goals.find((g) => g.battle === battle) ?? null;
+}
+
+/** Goals already won before `battle` starts (their effects are live), in battle order. */
+function goalsBefore(battle: number): RogueGoalCfg[] {
+  return getRogueConfig().goals.filter((g) => g.battle < battle);
+}
+
+/** Hex radius of the map for this battle (latest passed goal that sets one wins). */
+export function rogueMapRadius(battle: number): number {
+  let radius = ROGUE_HEX_RADIUS;
+  for (const g of goalsBefore(battle)) {
+    if (g.effects.mapRadius != null) radius = g.effects.mapRadius;
+  }
+  return radius;
+}
+
+/** Victory-shop size when rolling offers for `battle` (the upcoming fight). */
+export function rogueShopSizeFor(battle: number): number {
+  let size = getRogueConfig().globals.shopSize;
+  for (const g of goalsBefore(battle)) {
+    if (g.effects.shopSize != null) size = g.effects.shopSize;
+  }
+  return size;
+}
+
+/** First battle where enemies get promotions: the global start, pulled earlier by goals. */
+export function rogueEnemyPromoStart(battle: number): number {
+  let start = getRogueConfig().globals.enemyPromoStart;
+  for (const g of goalsBefore(battle)) {
+    if (g.effects.enemyPromosOn) start = Math.min(start, g.battle + 1);
+  }
+  return start;
+}
+
+/** How many random enemy promotions to stamp for this battle (0 before the start battle). */
 export function rogueEnemyPromoCount(battle: number): number {
   const b = Math.max(0, Math.floor(battle));
-  const start = getRogueConfig().globals.enemyPromoStart;
-  return Math.max(0, b - (start - 1));
+  return Math.max(0, b - (rogueEnemyPromoStart(b) - 1));
+}
+
+/** One-line summary of a goal's prize and effects for the victory screen. */
+export function describeRogueGoal(goal: RogueGoalCfg, period: Period): string {
+  const era = sanitizePeriod(period);
+  const parts: string[] = [];
+  const { prize, effects } = goal;
+  if (prize.gold) parts.push(`+${prize.gold} gold`);
+  const units = prize.units.filter((t) => UNIT_STATS[t]?.category === era);
+  if (units.length) parts.push(`new units: ${units.map((t) => UNIT_STATS[t].name).join(', ')}`);
+  if (prize.promos.length) {
+    parts.push(`promotions: ${prize.promos.map((t) => UNIT_TOKEN_LABEL[t]).join(', ')}`);
+  }
+  if (prize.blessings.length) {
+    parts.push(`blessings: ${prize.blessings.map((b) => BLESSING_LABEL[b]).join(', ')}`);
+  }
+  const prizeText = parts.length ? `Prize: ${parts.join('; ')}.` : '';
+  const fx: string[] = [];
+  if (effects.mapRadius != null) fx.push(`map radius ${effects.mapRadius}`);
+  if (effects.enemyPromosOn) fx.push('enemy promotions');
+  if (effects.enemyExtraUnits) fx.push(`${effects.enemyExtraUnits} extra enemy unit${effects.enemyExtraUnits === 1 ? '' : 's'}`);
+  if (effects.shopSize != null) fx.push(`shop size ${effects.shopSize}`);
+  const fxText = fx.length ? `From now on: ${fx.join(', ')}.` : '';
+  return [prizeText, fxText].filter(Boolean).join(' ');
 }
 
 /** Army entry — type plus any kickoff tokens that survive between battles. */
@@ -95,6 +165,8 @@ export type RogueRun = {
   aiStyle: AiStyle;
   /** Spendable coin; leftovers carry between battles. */
   gold: number;
+  /** Blessings the player holds. Consumed when they trigger. Missing on old runs. */
+  blessings?: BlessingType[];
 };
 
 /** Gold cost for each promotion after the first free pick. */
@@ -109,6 +181,8 @@ export type RogueShop = {
   starGold: number;
   /** Gold from Wealthy promotions on living player units. */
   wealthyGold: number;
+  /** Gold prize for winning a goal battle. */
+  goalGold: number;
   /** Promotion choices — first take free, extras cost ROGUE_PROMO_COST each. */
   promotions: PromotionTokenType[];
   /** True after the free promotion has been claimed this shop. */
@@ -221,20 +295,22 @@ export function openRogueShop(
   const stars = Math.max(0, Math.floor(starGold));
   const wealth = Math.max(0, Math.floor(wealthyGold));
   const g = getRogueConfig().globals;
-  const gain = stars * g.starGoldPerStar + wealth * g.wealthyGoldPer;
+  const goalGold = rogueGoalAt(run.battle)?.prize.gold ?? 0;
+  const gain = stars * g.starGoldPerStar + wealth * g.wealthyGoldPer + goalGold;
   const nextBattle = run.battle + 1;
   return {
     run: withRogueGold(run, run.gold + gain),
     shop: {
       offers: rollRogueShopOffers(
         run.period,
-        g.shopSize,
+        rogueShopSizeFor(nextBattle),
         nextBattle,
       ),
       purchased: [],
       starGold: stars * g.starGoldPerStar,
       wealthyGold: wealth * g.wealthyGoldPer,
-      promotions: rollRoguePromotions(g.shopSize, nextBattle),
+      goalGold,
+      promotions: rollRoguePromotions(rogueShopSizeFor(nextBattle), nextBattle),
       freePromoTaken: false,
     },
   };
@@ -265,13 +341,16 @@ export function applyRogueEnemyPromotions(
   });
   if (!n || !out.length || !pool.length) return out;
   for (let i = 0; i < n; i++) {
+    // Pick a promo first, then a unit it fits (Range needs a shooter, Attack a melee kit).
+    const fits = pool.filter((p) =>
+      out.some((u) => stackableCount(u) < MAX_UNIT_PROMOTIONS && promoFitsPiece(p, u.type)),
+    );
+    if (!fits.length) break;
+    const promo = fits[Math.floor(Math.random() * fits.length)]!;
     const eligible = out
       .map((u, idx) => ({ u, idx }))
-      .filter(({ u }) => stackableCount(u) < MAX_UNIT_PROMOTIONS);
-    if (!eligible.length) break;
+      .filter(({ u }) => stackableCount(u) < MAX_UNIT_PROMOTIONS && promoFitsPiece(promo, u.type));
     const pick = eligible[Math.floor(Math.random() * eligible.length)]!;
-    const promo =
-      pool[Math.floor(Math.random() * pool.length)]!;
     const unitTokens = sanitizeUnitTokens([
       ...(pick.u.unitTokens ?? []),
       promo,
@@ -303,6 +382,7 @@ export function buyRogueShopOffer(
       purchased: [...shop.purchased, type],
       starGold: shop.starGold,
       wealthyGold: shop.wealthyGold,
+      goalGold: shop.goalGold,
       promotions: shop.promotions,
       freePromoTaken: shop.freePromoTaken,
     },
@@ -443,7 +523,7 @@ export function rogueArmyStamps(
   run: RogueRun,
   cols?: number,
   rows?: number,
-  radius = ROGUE_HEX_RADIUS,
+  radius = rogueMapRadius(run.battle),
 ): ArmyStamp[] {
   const disk = rogueHexDisk(radius);
   const c = cols ?? disk.cols;
@@ -497,6 +577,7 @@ export function createRogueRun(period: Period, aiStyle: AiStyle = 'aggressive'):
     ),
     aiStyle,
     gold: getRogueConfig().globals.startGold,
+    blessings: [],
   };
   recordRogueRunStarted(run.gold);
   return run;
@@ -540,19 +621,34 @@ export function advanceRogueRun(
   run: RogueRun,
   livingPlayer: RogueUnit[],
   purchased: UnitType[] = [],
+  /** Blessing carry-over from the finished battle. */
+  carry: { revived?: RogueUnit[]; blessings?: BlessingType[] } = {},
 ): RogueRun | null {
   if (!livingPlayer.length) return null;
   const battle = run.battle + 1;
-  const playerArmy = [
-    ...livingPlayer,
-    ...purchased.map((type): RogueUnit => ({ type })),
-  ];
+  const goal = rogueGoalAt(run.battle);
+  const era = sanitizePeriod(run.period);
+  const prizeUnits = (goal?.prize.units ?? []).filter((t) => UNIT_STATS[t]?.category === era);
+  const playerArmy = grantPrizePromos(
+    [
+      ...livingPlayer,
+      ...(carry.revived ?? []).map((u): RogueUnit => ({
+        type: u.type,
+        ...(u.unitTokens?.length ? { unitTokens: [...u.unitTokens] } : {}),
+      })),
+      ...purchased.map((type): RogueUnit => ({ type })),
+      ...prizeUnits.map((type): RogueUnit => ({ type })),
+    ],
+    goal?.prize.promos ?? [],
+  );
   const grown = [...run.enemyArmy];
-  if (rogueUnitPool(run.period, 'enemy', battle).length) {
+  const extra = 1 + (goal?.effects.enemyExtraUnits ?? 0);
+  for (let i = 0; i < extra; i++) {
+    if (!rogueUnitPool(run.period, 'enemy', battle).length) break;
     grown.push({
       type: pickRogueUnit(
         run.period,
-        run.enemyArmy.map((u) => u.type),
+        grown.map((u) => u.type),
         'enemy',
         battle,
       ),
@@ -561,6 +657,10 @@ export function advanceRogueRun(
   return {
     ...run,
     battle,
+    blessings: sanitizeBlessings([
+      ...(carry.blessings ?? run.blessings ?? []),
+      ...(goal?.prize.blessings ?? []),
+    ]),
     playerArmy,
     enemyArmy: applyRogueEnemyPromotions(
       grown,
@@ -568,6 +668,30 @@ export function advanceRogueRun(
       battle,
     ),
   };
+}
+
+/** Stamp each prize promotion on a random unit that still has a free promotion slot. */
+function grantPrizePromos(
+  army: RogueUnit[],
+  promos: readonly PromotionTokenType[],
+): RogueUnit[] {
+  const out = army.map((u) => ({ ...u }));
+  for (const promo of promos) {
+    if (promo === 'general') continue;
+    const eligible = out.filter(
+      (u) => stackableCount(u) < MAX_UNIT_PROMOTIONS && promoFitsPiece(promo, u.type),
+    );
+    if (!eligible.length) break;
+    const pick = eligible[Math.floor(Math.random() * eligible.length)]!;
+    pick.unitTokens = sanitizeUnitTokens([...(pick.unitTokens ?? []), promo]);
+  }
+  return out;
+}
+
+/** Blessings a temple may hand out in this battle (enabled + unlocked). */
+export function rogueBlessingPool(battle: number): BlessingType[] {
+  const progress = getRogueProgress();
+  return BLESSING_TYPES.filter((id) => blessingAvailableInRun(id, battle, progress));
 }
 
 /** True after the player finishes the goal battle and opts out (UI clears the run). */

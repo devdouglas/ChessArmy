@@ -10,7 +10,8 @@ import {
   type PromotionTokenType,
   type UnitType,
 } from './engine';
-import { pieceIconSvg, unitTokenGlyphSvg } from './icons';
+import { blessingGlyphSvg, pieceIconSvg, unitTokenGlyphSvg } from './icons';
+import { BLESSING_BLURB, BLESSING_LABEL, BLESSING_TYPES } from './blessings';
 import { eraIsWip } from './period';
 import {
   applyRogueConfig,
@@ -18,10 +19,18 @@ import {
   getRogueProgress,
   hasRogueConfigOverride,
   promoRogueCfg,
+  blessingRogueCfg,
   reloadShippedRogueConfig,
   saveRogueConfigLocal,
+  hasRogueConfigBackup,
+  getRogueServerState,
   sanitizeUnlock,
+  type RogueBlessingCfg,
   type RogueConfig,
+  type RogueGoalCfg,
+  ROGUE_MAP_RADIUS_MAX,
+  ROGUE_MAP_RADIUS_MIN,
+  defaultRogueGoal,
   type RoguePromoCfg,
   type RogueRegionCfg,
   type RogueUnitCfg,
@@ -365,6 +374,19 @@ export function renderRogueConfigPage(
     </tr>`;
   }).join('');
 
+  const blessingRows = BLESSING_TYPES.filter((id) => !usedOnly || blessingRogueCfg(id, draft).used)
+    .map((id) => {
+      const c: RogueBlessingCfg = blessingRogueCfg(id, draft);
+      return `<tr data-blessing="${id}"${c.used ? '' : ' class="rogue-row-off"'}>
+      <td>${chk('used', c.used, 'Enabled in roguelite')}</td>
+      <td class="rogue-ico">${blessingGlyphSvg(id, 28)}</td>
+      <td><strong>${esc(BLESSING_LABEL[id])}</strong><div class="lvl-meta">${id}</div><div class="lvl-meta">${esc(BLESSING_BLURB[id])}</div></td>
+      <td><input type="number" min="1" max="999" data-field="fromBattle" value="${c.fromBattle}" /></td>
+      <td>${unlockEditor(`b:${id}`, c.unlock, unlockOpts)}</td>
+    </tr>`;
+    })
+    .join('');
+
   const regionRows = listRogueRegionPresets(draft)
     .filter((r) => !usedOnly || regionRogueCfgMerged(r.id, draft).enabled)
     .map((r) => {
@@ -386,19 +408,19 @@ export function renderRogueConfigPage(
     <div class="rogue-admin" id="rogue-admin">
       <div class="ai-editor-head rogue-admin-head">
         <h2>Roguelite config</h2>
-        <span class="lvl-meta" id="rogue-admin-dirty">${dirty ? 'Unsaved changes (this browser)' : override ? 'Using a local override' : 'Shipped defaults'}</span>
+        <span class="lvl-meta" id="rogue-admin-dirty">${dirty ? 'Unsaved changes (this browser)' : override ? rogueSaveLabel() : 'Shipped defaults'}</span>
         <div class="rogue-admin-actions">
+          ${hasRogueConfigBackup() ? '<button type="button" class="ghost" id="rogue-cfg-restore" title="Undo the last save: put back the config from before it">Restore previous save</button>' : ''}
           <button type="button" class="ghost" id="rogue-cfg-reset">Reset to shipped</button>
         </div>
       </div>
-      <p class="ai-editor-lead">Prices, unlocks, in-run availability, starting gold, and the goal battle. Changes are saved immediately in this browser (localStorage). Shipped defaults come from <code>public/data/roguelite.json</code>. Seeded values match the previous hard-coded rules, so play does not change until you edit this. Current unlocks are on the Unlocks tab.</p>
+      <p class="ai-editor-lead">Prices, unlocks, in-run availability, starting gold, and the goal battles. Changes are saved immediately in this browser (localStorage); the save before the last one is kept for “Restore previous save”. Shipped defaults come from <code>public/data/roguelite.json</code>. Seeded values match the previous hard-coded rules, so play does not change until you edit this. Current unlocks are on the Unlocks tab.</p>
       ${rogueAdminFiltersHtml(era)}
 
       <section class="rogue-admin-section" id="rogue-sec-globals">
         <h3>Run settings</h3>
         <div class="rogue-globals">
           <label>Starting gold <input type="number" min="0" max="9999" data-global="startGold" value="${g.startGold}" /></label>
-          <label>Goal battles (end level) <input type="number" min="1" max="999" data-global="goalBattles" value="${g.goalBattles}" /></label>
           <label>Starting unit count <input type="number" min="1" max="16" data-global="startCount" value="${g.startCount}" /></label>
           <label>Shop size <input type="number" min="1" max="12" data-global="shopSize" value="${g.shopSize}" /></label>
           <label>Promo cost (after first) <input type="number" min="0" max="99" data-global="promoCost" value="${g.promoCost}" /></label>
@@ -410,6 +432,8 @@ export function renderRogueConfigPage(
           <label class="chk"><input type="checkbox" data-global-flag="endlessAfterGoal"${g.endlessAfterGoal ? ' checked' : ''} /> Endless after the goal</label>
         </div>
       </section>
+
+      ${goalsSectionHtml(draft)}
 
       <section class="rogue-admin-section" id="rogue-sec-regions">
         <h3>Regions <span class="lvl-meta">Map-generation presets. Auto picks an enabled preset in the from/to range, weighted. Seeded to match the previous difficulty tiers (1–3: Village &amp; Long grass; 4–7: those plus Dense forest, Marshland, Highlands; 8+: plus Fortified ridge &amp; Badlands). Open field stays off. “Region cleared” unlocks refer to these preset ids.</span></h3>
@@ -437,10 +461,156 @@ export function renderRogueConfigPage(
           </table>
         </div>
       </section>
+
+      <section class="rogue-admin-section" id="rogue-sec-blessings">
+        <h3>Blessings <span class="lvl-meta">Gained at random when a player unit enters a temple (once per temple per battle). Only unlocked, enabled blessings can drop.</span></h3>
+        <div class="ai-check-wrap rogue-table-wrap">
+          <table class="ai-check rogue-table">
+            <thead>
+              <tr><th>Enabled</th><th></th><th>Blessing</th><th>From battle</th><th>Unlock</th></tr>
+            </thead>
+            <tbody>${blessingRows}</tbody>
+          </table>
+        </div>
+      </section>
     </div>
   `;
 }
 
+
+const GOAL_LIST_KINDS = ['units', 'promos', 'blessings'] as const;
+type GoalListKind = (typeof GOAL_LIST_KINDS)[number];
+
+function goalChipLabel(kind: GoalListKind, id: string): string {
+  if (kind === 'units') return UNIT_STATS[id as UnitType]?.name ?? id;
+  if (kind === 'promos') return UNIT_TOKEN_LABEL[id as PromotionTokenType] ?? id;
+  return BLESSING_LABEL[id as (typeof BLESSING_TYPES)[number]] ?? id;
+}
+
+function goalPickOptions(kind: GoalListKind): string {
+  if (kind === 'units') {
+    return UNIT_CATEGORIES.map((cat) => {
+      const types = UNIT_TYPES.filter(
+        (t) => UNIT_STATS[t]?.category === cat && UNIT_STATS[t]?.recruitable,
+      ).sort((a, b) => UNIT_STATS[a].name.localeCompare(UNIT_STATS[b].name));
+      if (!types.length) return '';
+      return `<optgroup label="${esc(UNIT_CATEGORY_LABEL[cat])}">${types
+        .map((t) => `<option value="${t}">${esc(UNIT_STATS[t].name)}</option>`)
+        .join('')}</optgroup>`;
+    }).join('');
+  }
+  if (kind === 'promos') {
+    return PROMOTION_TOKEN_TYPES.filter((id) => id !== 'general')
+      .map((id) => `<option value="${id}">${esc(UNIT_TOKEN_LABEL[id])}</option>`)
+      .join('');
+  }
+  return BLESSING_TYPES.map((id) => `<option value="${id}">${esc(BLESSING_LABEL[id])}</option>`).join('');
+}
+
+function goalListHtml(i: number, kind: GoalListKind, title: string, ids: readonly string[], hint = ''): string {
+  const chips = ids
+    .map(
+      (id, n) =>
+        `<span class="rogue-goal-chip" data-goal-chip="${kind}" data-value="${esc(id)}">${esc(goalChipLabel(kind, id))}<button type="button" class="ghost" data-goal-chip-del="${i}:${kind}:${n}" title="Remove">×</button></span>`,
+    )
+    .join('');
+  return `<div class="rogue-goal-list">
+    <span class="rogue-goal-list-title">${title}${hint ? ` <span class="lvl-meta">${hint}</span>` : ''}</span>
+    <div class="rogue-goal-chips">${chips || '<span class="lvl-meta">none</span>'}</div>
+    <div class="rogue-goal-pick">
+      <select data-goal-pick="${i}:${kind}">${goalPickOptions(kind)}</select>
+      <button type="button" class="ghost" data-goal-add="${i}:${kind}">Add</button>
+    </div>
+  </div>`;
+}
+
+function goalCardHtml(goal: RogueGoalCfg, i: number, count: number): string {
+  const { prize, effects } = goal;
+  return `<div class="rogue-goal" data-goal="${i}">
+    <div class="rogue-goal-head">
+      <label>Win battle <input type="number" min="1" max="999" data-goal-field="battle" value="${goal.battle}" /></label>
+      <label class="rogue-goal-title">Title <input type="text" maxlength="60" data-goal-field="title" value="${esc(goal.title)}" placeholder="${i === count - 1 ? 'Roguelite complete' : 'Goal reached'}" /></label>
+      ${i === count - 1 ? '<span class="lvl-meta">Last goal = end of the level</span>' : ''}
+      <button type="button" class="ghost danger" data-goal-remove="${i}"${count > 1 ? '' : ' disabled'}>Remove</button>
+    </div>
+    <div class="rogue-goal-cols">
+      <fieldset class="rogue-goal-box">
+        <legend>Prize for winning it</legend>
+        <label>Gold <input type="number" min="0" max="9999" data-goal-field="gold" value="${prize.gold}" /></label>
+        ${goalListHtml(i, 'units', 'Units added to the army', prize.units, '(other eras are skipped)')}
+        ${goalListHtml(i, 'promos', 'Permanent promotions', prize.promos, '(random survivor with a free slot each)')}
+        ${goalListHtml(i, 'blessings', 'Blessings', prize.blessings)}
+      </fieldset>
+      <fieldset class="rogue-goal-box">
+        <legend>Effects from the next battle</legend>
+        <label>Map radius <input type="number" min="${ROGUE_MAP_RADIUS_MIN}" max="${ROGUE_MAP_RADIUS_MAX}" data-goal-field="mapRadius" value="${effects.mapRadius ?? ''}" placeholder="same" title="Hex radius of battle maps (default 5). Blank = unchanged." /></label>
+        <label>Extra enemy units <input type="number" min="0" max="16" data-goal-field="enemyExtraUnits" value="${effects.enemyExtraUnits}" title="Added once, on top of the usual +1 per battle" /></label>
+        <label>Shop size <input type="number" min="1" max="12" data-goal-field="shopSize" value="${effects.shopSize ?? ''}" placeholder="same" /></label>
+        <label class="chk"><input type="checkbox" data-goal-flag="enemyPromosOn"${effects.enemyPromosOn ? ' checked' : ''} /> Enemy promotions active from next battle</label>
+      </fieldset>
+    </div>
+  </div>`;
+}
+
+function goalsSectionHtml(draft: RogueConfig): string {
+  const goals = draft.goals;
+  const battles = goals.map((g) => g.battle);
+  const dupes = battles.length !== new Set(battles).size;
+  return `<section class="rogue-admin-section" id="rogue-sec-goals">
+    <h3>Goal battles <span class="lvl-meta">Winning a goal battle pays its prize and changes the rules from the next battle on (later goals override earlier ones). The last goal ends the level (then endless, if enabled). Default: one goal at battle 10.</span></h3>
+    ${dupes ? '<p class="lvl-meta rogue-goal-warn">Two goals share a battle number. Only one is kept.</p>' : ''}
+    <div class="rogue-goals">${goals.map((g, i) => goalCardHtml(g, i, goals.length)).join('')}</div>
+    <button type="button" class="ghost" id="rogue-goal-new">+ Add goal battle</button>
+  </section>`;
+}
+
+export function newRogueGoalAfter(goals: RogueGoalCfg[]): RogueGoalCfg {
+  const last = goals.reduce((m, g) => Math.max(m, g.battle), 0);
+  return defaultRogueGoal(last + 10);
+}
+
+/** Add or drop one chip on a goal (called by the page after syncing the form). */
+export function editRogueGoalList(
+  draft: RogueConfig,
+  goalIndex: number,
+  kind: string,
+  op: { add: string } | { remove: number },
+): void {
+  const goal = draft.goals[goalIndex];
+  if (!goal || !(GOAL_LIST_KINDS as readonly string[]).includes(kind)) return;
+  const list = goal.prize[kind as GoalListKind] as string[];
+  if ('add' in op) {
+    if (op.add && list.length < 12) list.push(op.add);
+  } else {
+    list.splice(op.remove, 1);
+  }
+}
+
+function readGoals(root: ParentNode, prev: RogueGoalCfg[]): RogueGoalCfg[] {
+  const cards = [...root.querySelectorAll<HTMLElement>('[data-goal]')];
+  if (!cards.length) return prev;
+  return cards.map((card) => {
+    const field = (name: string) =>
+      card.querySelector<HTMLInputElement>(`[data-goal-field="${name}"]`)?.value ?? '';
+    const chips = (kind: string) =>
+      [...card.querySelectorAll<HTMLElement>(`[data-goal-chip="${kind}"]`)].map((c) => c.dataset.value ?? '');
+    const goal = defaultRogueGoal(Number(field('battle')) || 1);
+    goal.title = field('title');
+    goal.prize = {
+      gold: Number(field('gold')) || 0,
+      units: chips('units') as RogueGoalCfg['prize']['units'],
+      promos: chips('promos') as RogueGoalCfg['prize']['promos'],
+      blessings: chips('blessings') as RogueGoalCfg['prize']['blessings'],
+    };
+    goal.effects = {
+      mapRadius: numOrNull(field('mapRadius')),
+      enemyPromosOn: !!card.querySelector<HTMLInputElement>('[data-goal-flag="enemyPromosOn"]')?.checked,
+      enemyExtraUnits: Number(field('enemyExtraUnits')) || 0,
+      shopSize: numOrNull(field('shopSize')),
+    };
+    return goal;
+  });
+}
 
 const COUNTER_UNLOCK_TYPES = new Set([
   'playGames',
@@ -533,16 +703,39 @@ export function renderRogueUnlocksPage(): string {
     </div>`;
   }).join('');
 
+  const ovBlessings = BLESSING_TYPES.map((id) => {
+    const c = blessingRogueCfg(id);
+    if (!c.used) return '';
+    const unlocked = unlockSatisfied(c.unlock, progress, battle) && battle >= c.fromBattle;
+    const cls = ['rogue-ov-item', unlocked ? '' : 'locked'].filter(Boolean).join(' ');
+    const conds = describeUnlock(c.unlock, progress, battle);
+    const why = unlocked
+      ? 'Unlocked'
+      : conds.length
+        ? conds.map((d) => `${d.label} · ${d.text}`).join(' · ')
+        : 'Not yet unlocked';
+    const detail = unlocksConditionDetails(conds, unlocked);
+    return `<div class="${cls}" title="${esc(`${BLESSING_LABEL[id]}: ${BLESSING_BLURB[id]} ${why}`)}">
+      ${blessingGlyphSvg(id, 28)}
+      <span class="rogue-ov-name">${esc(BLESSING_LABEL[id])}</span>
+      ${detail}
+    </div>`;
+  }).join('');
+
   return `
     <div class="rogue-admin" id="rogue-unlocks">
       <div class="ai-editor-head rogue-admin-head">
         <h2>Unlocks</h2>
         <span class="lvl-meta">${progress.runsCompleted} run${progress.runsCompleted === 1 ? '' : 's'} completed · best battle ${progress.bestBattle}</span>
       </div>
-      <p class="ai-editor-lead">Current unlockable state for this browser. Only units and promotions marked Enabled appear here; greyed items show the remaining condition and progress. Promotions are shown for every era.</p>
+      <p class="ai-editor-lead">Current unlockable state for this browser. Only units, promotions and blessings marked Enabled appear here; greyed items show the remaining condition and progress. Promotions are shown for every era.</p>
       ${rogueEraFilterHtml(era)}
       ${unitBlocks}
       <div class="rogue-ov-group"><h3 class="unit-class-label">Promotions</h3><div class="rogue-ov-grid">${ovPromos}</div></div>
+      ${ovBlessings ? `<div class="rogue-ov-group"><h3 class="unit-class-label">Blessings</h3><div class="rogue-ov-grid">${ovBlessings}</div></div>` : ''}
+      <div class="rogue-ov-reset" style="margin-top:24px;display:flex;justify-content:center">
+        <button type="button" class="ghost danger" id="rogue-reset-progress" title="Wipe all roguelite progress and unlocks in this browser">Reset progress</button>
+      </div>
     </div>
   `;
 }
@@ -569,7 +762,10 @@ function regionRogueCfgMerged(id: string, draft: RogueConfig): RogueRegionCfg {
 
 function battleMaxFromForm(scope: Element): number {
   const root = scope.closest('#rogue-admin') ?? scope;
-  const goal = Number(root.querySelector<HTMLInputElement>('[data-global="goalBattles"]')?.value);
+  const goal = Math.max(
+    0,
+    ...[...root.querySelectorAll<HTMLInputElement>('[data-goal-field="battle"]')].map((el) => Number(el.value) || 0),
+  );
   const endless = !!root.querySelector<HTMLInputElement>('[data-global-flag="endlessAfterGoal"]')?.checked;
   return unlockBattleParamMax({
     goalBattles: Number.isFinite(goal) && goal >= 1 ? goal : 10,
@@ -628,7 +824,7 @@ export function readRogueAdminForm(root: ParentNode, prev?: RogueConfig): RogueC
   const g = getRogueConfig().globals;
   const globals = {
     startGold: num('startGold', g.startGold),
-    goalBattles: num('goalBattles', g.goalBattles),
+    goalBattles: g.goalBattles,
     startCount: num('startCount', g.startCount),
     shopSize: num('shopSize', g.shopSize),
     promoCost: num('promoCost', g.promoCost),
@@ -673,6 +869,17 @@ export function readRogueAdminForm(root: ParentNode, prev?: RogueConfig): RogueC
     };
   });
 
+  const blessings: Record<string, Partial<RogueBlessingCfg>> = {};
+  root.querySelectorAll<HTMLTableRowElement>('tr[data-blessing]').forEach((tr) => {
+    const id = tr.dataset.blessing;
+    if (!id) return;
+    blessings[id] = {
+      used: readKeptFlag(tr.querySelector<HTMLInputElement>('[data-flag="used"]')),
+      fromBattle: Number(tr.querySelector<HTMLInputElement>('[data-field="fromBattle"]')?.value) || 1,
+      unlock: readUnlock(tr, `b:${id}`),
+    };
+  });
+
   const regions: Record<string, Partial<RogueRegionCfg>> = { ...getRogueConfig().regions };
   root.querySelectorAll<HTMLTableRowElement>('tr[data-region]').forEach((tr) => {
     const id = tr.dataset.region;
@@ -686,18 +893,37 @@ export function readRogueAdminForm(root: ParentNode, prev?: RogueConfig): RogueC
     };
   });
 
+  const goals = readGoals(root, prev?.goals ?? getRogueConfig().goals);
+  globals.goalBattles = goals.reduce((m, x) => Math.max(m, x.battle), 1);
+
   return {
     version: 1,
     globals,
+    goals,
     units: { ...(prev?.units ?? {}), ...units },
     promotions: { ...(prev?.promotions ?? {}), ...promotions },
+    blessings: { ...(prev?.blessings ?? {}), ...blessings },
     regions,
   };
 }
 
 
-export function persistRogueAdminDraft(draft: RogueConfig): void {
-  saveRogueConfigLocal(draft);
+/** Header status line. Dirty and failed-save states are set by the caller. */
+export function rogueSaveLabel(): string {
+  switch (getRogueServerState()) {
+    case 'saved':
+      return 'Saved to server';
+    case 'saving':
+      return 'Saving to server…';
+    case 'offline':
+      return 'Saved in this browser. Server unreachable, will retry';
+    default:
+      return hasRogueConfigOverride() ? 'Saved in this browser' : 'Shipped defaults';
+  }
+}
+
+export function persistRogueAdminDraft(draft: RogueConfig): boolean {
+  return saveRogueConfigLocal(draft);
 }
 
 export async function resetRogueAdminDraft(): Promise<RogueConfig> {

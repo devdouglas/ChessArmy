@@ -123,6 +123,7 @@ import {
   chevronPromotionTokensOf,
   countUnitToken,
   isPromotionToken,
+  promoFitsPiece,
   isStackablePromotion,
   meleeDamageOf,
   promotionTokensOf,
@@ -160,6 +161,7 @@ import {
   type ArmyControl,
   type AiStyle,
   type GameState,
+  type FxBlessing,
   type Highlight,
   type Piece,
   type Affiliation,
@@ -229,7 +231,6 @@ import {
   DEFAULT_ARMY_EDGE,
   RANDOM_COLS,
   RANDOM_ROWS,
-  ROGUE_HEX_RADIUS,
   createRogueInitialState,
   MAX_COLS,
   MAX_ROWS,
@@ -336,7 +337,12 @@ import {
   MIRROR_MODES,
   MIRROR_MODE_LABEL,
   MAX_CLEAR_RADIUS,
+  MAX_EDGE_LINES,
   MAX_LAYER_AMOUNT,
+  TEMPLE_LEVELS,
+  TEMPLE_LEVEL_LABEL,
+  TEMPLE_REGIONS,
+  TEMPLE_REGION_LABEL,
   TERRAIN_LAYER_IDS,
   TERRAIN_LAYER_LABEL,
   cloneTerrainConfig,
@@ -352,6 +358,8 @@ import {
   type LayerBias,
   type MirrorAxis,
   type MirrorMode,
+  type TempleLevel,
+  type TempleRegion,
   type TerrainConfig,
   type TerrainLayerId,
   type TerrainPreset,
@@ -364,8 +372,11 @@ import {
   createRogueRun,
   openRogueShop,
   rogueArmyStamps,
+  describeRogueGoal,
   rogueBattleLabel,
   rogueGoal,
+  rogueGoalAt,
+  rogueMapRadius,
   roguePromoGold,
   rogueScoutRegenPer,
   rogueUnitCost,
@@ -374,6 +385,7 @@ import {
   survivorUnits,
   roguePromoCost,
   takeRoguePromotionOffer,
+  rogueBlessingPool,
   type RogueRun,
   type RogueShop,
 } from './roguelite';
@@ -381,25 +393,31 @@ import {
   getRogueConfig,
   listRogueRegionPresets,
   loadRogueConfig,
+  onRogueServerState,
+  restoreRogueConfigBackup,
   recordRogueBattleWin,
   recordRogueMatchProgress,
   recordRogueNoLossBattle,
   recordRogueRunCompleted,
+  emptyRogueProgress,
+  setRogueProgress,
   sanitizeUnlock,
   setRogueUnlockToastHandler,
   type RogueUnlockToast,
   regionAvailableInBattle,
   regionRogueCfg,
-  hasRogueConfigOverride,
   type RogueConfig,
 } from './roguelite-config';
 import {
   applyRogueRowEnabled,
+  editRogueGoalList,
+  newRogueGoalAfter,
   getRogueAdminEra,
   promoIcon,
   unitIcon,
   getRogueAdminUsedOnly,
   persistRogueAdminDraft,
+  rogueSaveLabel,
   readRogueAdminForm,
   renderRogueConfigPage,
   isRogueAdminEra,
@@ -447,7 +465,9 @@ import {
   hpPipsHtml,
   starGlyphSvg,
   coinGlyphSvg,
+  blessingGlyphSvg,
 } from './icons';
+import { BLESSING_BLURB, BLESSING_LABEL, type BlessingType } from './blessings';
 import { copyGlyphGroups, copyMentionedActions, copyMentionsTutorial, formatCopyHtml } from './copy';
 import {
   CLAMP,
@@ -1071,7 +1091,7 @@ function regenScoutMap(): void {
       rogueArmyStamps(rogueRun),
       matchControls(),
       matchAiStyles(),
-      ROGUE_HEX_RADIUS,
+      rogueMapRadius(rogueRun.battle),
       rogueTerrainPreset(),
     ),
   );
@@ -1181,13 +1201,14 @@ function buyRogueOffer(index: number) {
   render();
 }
 
-/** Survivors who still have a stackable promotion slot (General does not count). */
-function roguePromoCandidates(): Piece[] {
+/** Survivors with a free promotion slot that `promo` fits (General does not count). */
+function roguePromoCandidates(promo: PromotionTokenType): Piece[] {
   return state.pieces
     .filter(
       (p) =>
         p.side === 'red' &&
-        chevronPromotionTokensOf(p).length < MAX_UNIT_PROMOTIONS,
+        chevronPromotionTokensOf(p).length < MAX_UNIT_PROMOTIONS &&
+        promoFitsPiece(promo, p.type),
     )
     .sort((a, b) => a.row - b.row || a.col - b.col);
 }
@@ -1196,7 +1217,7 @@ function beginRoguePromoAssign(index: number) {
   if (!rogueRun || !rogueShop) return;
   const promo = rogueShop.promotions[index];
   if (promo == null) return;
-  if (!roguePromoCandidates().length) return;
+  if (!roguePromoCandidates(promo).length) return;
   if (rogueRun.gold < roguePromoCost(rogueShop)) return;
   roguePromoAssign = { index, promo };
   render();
@@ -1214,6 +1235,7 @@ function confirmRoguePromoAssign(pieceId: string) {
   const piece = getPiece(state, pieceId);
   if (!piece || piece.side !== 'red') return;
   if (chevronPromotionTokensOf(piece).length >= MAX_UNIT_PROMOTIONS) return;
+  if (!promoFitsPiece(roguePromoAssign.promo, piece.type)) return;
   const taken = takeRoguePromotionOffer(
     rogueRun,
     rogueShop,
@@ -1248,6 +1270,7 @@ function advanceRogueBattle() {
     rogueRun,
     survivorUnits(state.pieces, 'red'),
     purchased,
+    { revived: state.revived, blessings: state.blessings },
   );
   clearRogueShop();
   if (!next) {
@@ -1388,7 +1411,7 @@ function startMatch(reshuffleRandom = true) {
             rogueArmyStamps(rogueRun),
             matchControls(),
             matchAiStyles(),
-            ROGUE_HEX_RADIUS,
+            rogueMapRadius(rogueRun.battle),
             rogueTerrainPreset(),
           )
         : createInitialState(
@@ -1432,6 +1455,12 @@ function withLevelRules(s: GameState, lvl?: SavedLevel | null): GameState {
   s.aiStyles = sanitizeAiStyles(lvl?.aiStyles ?? s.aiStyles);
   s.actedIds = [];
   s.generalSuccession = !!rogueRun;
+  if (rogueRun) {
+    s.blessings = [...(rogueRun.blessings ?? [])];
+    s.blessingPool = rogueBlessingPool(rogueRun.battle);
+    s.templesUsed = [];
+    s.revived = [];
+  }
   return s;
 }
 
@@ -1617,15 +1646,29 @@ async function playPendingFx(): Promise<void> {
   const hits = state.fxHits;
   const stam = state.fxActionPoints ?? [];
   const board = state.fxBoard;
+  const blessed = state.fxBlessings ?? [];
   const gains = stam.filter((x) => x.kind === 'gain');
   const spends = stam.filter((x) => x.kind === 'spend');
-  if (!hits?.length && !gains.length && !spends.length && !board) {
-    if (state.fxHits || state.fxActionPoints || state.fxBoard) {
-      state = { ...state, fxHits: undefined, fxActionPoints: undefined, fxBoard: undefined };
+  if (!hits?.length && !gains.length && !spends.length && !board && !blessed.length) {
+    if (state.fxHits || state.fxActionPoints || state.fxBoard || state.fxBlessings) {
+      state = {
+        ...state,
+        fxHits: undefined,
+        fxActionPoints: undefined,
+        fxBoard: undefined,
+        fxBlessings: undefined,
+      };
     }
     return;
   }
-  state = { ...state, fxHits: undefined, fxActionPoints: undefined, fxBoard: undefined };
+  state = {
+    ...state,
+    fxHits: undefined,
+    fxActionPoints: undefined,
+    fxBoard: undefined,
+    fxBlessings: undefined,
+  };
+  if (blessed.length) showBlessingFx(blessed);
   if (hits?.length) await flashDamaged(hits);
   if (gains.length || spends.length) {
     render();
@@ -2125,7 +2168,7 @@ function pieceInspireBloomSvg(piece: Piece, pr: number, live: Piece): string {
 /** Status / promo chip used in the action bar and the selected-unit panel. */
 function inspiredLabelHtml(kind: 'action-bar-promo' | 'ability-promo'): string {
   const title =
-    'Inspired: +1 attack, +1 armor (no stacking). Lost when no longer chained to a source.';
+    'Inspired: +1 melee attack, +1 armor (no stacking). Lost when no longer chained to a source.';
   return `<span class="${kind} inspired" title="${escapeHtml(title)}" aria-label="inspired">${actionGlyphSvg('inspire', { className: 'inspire-chip-glyph', em: '14' })}<span>inspired</span></span>`;
 }
 
@@ -2725,11 +2768,22 @@ function syncRogueAdminForm(): HTMLElement | null {
 
 function persistRogueAdminNow(): void {
   if (!rogueAdminDraft) return;
-  persistRogueAdminDraft(rogueAdminDraft);
-  rogueAdminDirty = false;
+  const ok = persistRogueAdminDraft(rogueAdminDraft);
   const el = app.querySelector('#rogue-admin-dirty');
-  if (el) el.textContent = hasRogueConfigOverride() ? 'Using a local override' : 'Shipped defaults';
+  if (!ok) {
+    // Keep the draft on screen; nothing reached localStorage, so say so.
+    rogueAdminDirty = true;
+    if (el) el.textContent = 'NOT SAVED: browser storage is full, blocked, or still loading';
+    return;
+  }
+  rogueAdminDirty = false;
+  if (el) el.textContent = rogueSaveLabel();
 }
+
+onRogueServerState(() => {
+  const el = app.querySelector('#rogue-admin-dirty');
+  if (el && !rogueAdminDirty && screen === 'roguelite') el.textContent = rogueSaveLabel();
+});
 
 function bindRogueEraFilter(): void {
   app.querySelectorAll<HTMLButtonElement>('[data-rogue-era]').forEach((btn) => {
@@ -2770,7 +2824,7 @@ function bindRogueConfigEvents(): void {
 
   const prepareEnabledToggle = (target: EventTarget | null) => {
     if (!(target instanceof HTMLInputElement) || target.dataset.flag !== 'used') return;
-    const row = target.closest<HTMLElement>('tr[data-unit], tr[data-promo]');
+    const row = target.closest<HTMLElement>('tr[data-unit], tr[data-promo], tr[data-blessing]');
     if (row) applyRogueRowEnabled(row, target.checked);
   };
 
@@ -2800,6 +2854,12 @@ function bindRogueConfigEvents(): void {
       const cur = rogueAdminDraft.promotions[id] ?? {};
       const unlock = sanitizeUnlock(cur.unlock).filter((c) => c.type !== 'always');
       rogueAdminDraft.promotions[id] = { ...cur, unlock: sanitizeUnlock([...unlock, extra]) };
+    } else if (name.startsWith('b:')) {
+      const id = name.slice(2);
+      const blessings = (rogueAdminDraft.blessings ??= {});
+      const cur = blessings[id] ?? {};
+      const unlock = sanitizeUnlock(cur.unlock).filter((c) => c.type !== 'always');
+      blessings[id] = { ...cur, unlock: sanitizeUnlock([...unlock, extra]) };
     }
     persistRogueAdminNow();
     render();
@@ -2821,6 +2881,48 @@ function bindRogueConfigEvents(): void {
     });
   });
 
+  // Goal battles: add / remove a goal, add / remove prize chips.
+  const goalEdit = (fn: (draft: RogueConfig) => void) => {
+    syncRogueAdminForm();
+    if (!rogueAdminDraft) return;
+    fn(rogueAdminDraft);
+    persistRogueAdminNow();
+    render();
+  };
+  root.querySelector('#rogue-goal-new')?.addEventListener('click', () => {
+    goalEdit((d) => d.goals.push(newRogueGoalAfter(d.goals)));
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-goal-remove]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.goalRemove);
+      goalEdit((d) => {
+        if (d.goals.length > 1) d.goals.splice(i, 1);
+      });
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-goal-add]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.goalAdd ?? '';
+      const [i, kind] = key.split(':');
+      const pick = root.querySelector<HTMLSelectElement>(`[data-goal-pick="${key}"]`);
+      goalEdit((d) => editRogueGoalList(d, Number(i), kind ?? '', { add: pick?.value ?? '' }));
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-goal-chip-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [i, kind, n] = (btn.dataset.goalChipDel ?? '').split(':');
+      goalEdit((d) => editRogueGoalList(d, Number(i), kind ?? '', { remove: Number(n) }));
+    });
+  });
+
+  root.querySelector('#rogue-cfg-restore')?.addEventListener('click', () => {
+    if (!confirm('Restore the config from before the last save? Your current edits are replaced.')) return;
+    const cfg = restoreRogueConfigBackup();
+    if (!cfg) return;
+    rogueAdminDraft = cloneRogueConfig(cfg);
+    rogueAdminDirty = false;
+    render();
+  });
   root.querySelector('#rogue-cfg-reset')?.addEventListener('click', () => {
     if (!confirm('Reset to the shipped roguelite.json and drop this browser’s override?')) return;
     void resetRogueAdminDraft().then((cfg) => {
@@ -3031,6 +3133,7 @@ function paintEditorUnitToken(col: number, row: number, first = true) {
   const cur = sanitizeUnitTokens(editorPieces[idx].unitTokens);
   const has = cur.includes(kind);
   const promo = isPromotionToken(kind);
+  if (promo && !promoFitsPiece(kind, editorPieces[idx].type)) return;
   const stackable = isStackablePromotion(kind);
   const stackableCount = chevronPromotionTokensOf({ unitTokens: cur }).length;
   const kindCount = countUnitToken({ unitTokens: cur }, kind);
@@ -3604,6 +3707,21 @@ function matchStarLabels(): [string, string, string] {
   return [flagGoalLabel(), starRuleLabel(star2), starRuleLabel(star3)];
 }
 
+/** Active blessings, on their own row under the stars. Duplicates collapse to ×N. */
+function blessingGoalsHtml(): string {
+  const held = rogueRun ? (state.blessings ?? []) : [];
+  if (!held.length) return '';
+  const counts = new Map<BlessingType, number>();
+  for (const b of held) counts.set(b, (counts.get(b) ?? 0) + 1);
+  const items = [...counts]
+    .map(([id, n]) => {
+      const name = BLESSING_LABEL[id];
+      return `<li class="star-goal blessing" title="${escapeHtml(`${name}: ${BLESSING_BLURB[id]}`)}">${blessingGlyphSvg(id, 16)}<span>${escapeHtml(name)}${n > 1 ? ` ×${n}` : ''}</span></li>`;
+    })
+    .join('');
+  return `<li class="star-break" aria-hidden="true"></li>${items}`;
+}
+
 function starGoalsHtml(): string {
   const kinds = starKinds();
   const labels = matchStarLabels();
@@ -3616,7 +3734,7 @@ function starGoalsHtml(): string {
       (label, i) =>
         `<li class="star-goal ${kinds[i]}" title="${escapeHtml(label)}">${starGlyphSvg(kinds[i], 16)}<span>${escapeHtml(label)}</span></li>`,
     )
-    .join('')}${terrain}</ul>`;
+    .join('')}${blessingGoalsHtml()}${terrain}</ul>`;
 }
 
 function packedEndStars(): { kind: 'on' | 'off'; label: string }[] {
@@ -5921,11 +6039,18 @@ function renderEndOverlay(): string {
   const rogueEndless =
     !!rogueRun && youWon && rogueRun.battle > goalBattles;
   const rogueMid = !!rogueRun && youWon && rogueRun.battle < goalBattles;
+  const rogueGoalCfg = rogueRun && youWon ? rogueGoalAt(rogueRun.battle) : null;
+  const rogueMilestone = rogueMid && !!rogueGoalCfg;
+  const rogueGoalNote = rogueGoalCfg
+    ? describeRogueGoal(rogueGoalCfg, rogueRun!.period)
+    : '';
   const rogueContinue = rogueMid || (endlessOk && (rogueGoalWin || rogueEndless));
   const title =
     rogueGoalWin
-      ? 'ROGUELITE COMPLETE'
-      : youWon && lastInList
+      ? rogueGoalCfg?.title.toUpperCase() || 'ROGUELITE COMPLETE'
+      : rogueMilestone
+        ? rogueGoalCfg!.title.toUpperCase() || 'GOAL REACHED'
+        : youWon && lastInList
         ? `${listName.toUpperCase()} COMPLETE`
         : youWon
           ? 'VICTORY'
@@ -5981,8 +6106,10 @@ function renderEndOverlay(): string {
   }${starKinds().filter((k) => k === 'on').length} gold from stars. Buy recruits — leftover coin carries.`;
   const stock =
     rogueGoalWin
-      ? `Ten battles cleared. Your army: ${living.map((t) => UNIT_STATS[t].name).join(', ') || 'none'}. Continue for endless battles, or stop here.`
-      : rogueEndless
+      ? `${goalBattles} battles cleared. Your army: ${living.map((t) => UNIT_STATS[t].name).join(', ') || 'none'}. ${rogueGoalNote ? `${rogueGoalNote} ` : ''}Continue for endless battles, or stop here.`
+      : rogueMilestone
+        ? `${winHow} Goal at battle ${rogueRun!.battle}. ${rogueGoalNote} ${rogueShopBlurb}`
+        : rogueEndless
         ? `${winHow} ${rogueBattleLabel(rogueRun!)} (endless). ${rogueShopBlurb}`
         : rogueMid
           ? `${winHow} ${rogueBattleLabel(rogueRun!)}. ${rogueShopBlurb}`
@@ -6033,9 +6160,8 @@ function renderEndOverlay(): string {
 
   const goldRewardHtml =
     shop && rogueRun
-      ? rogueGoldRewardHtml(rogueRun.gold, shop.starGold, shop.wealthyGold)
+      ? rogueGoldRewardHtml(rogueRun.gold, shop.starGold + shop.goalGold, shop.wealthyGold)
       : '';
-  const canPromo = roguePromoCandidates().length > 0;
   const shopHtml =
     shop && rogueRun
       ? `<div class="rogue-shop">
@@ -6096,7 +6222,8 @@ function renderEndOverlay(): string {
                           '',
                         );
                         const cost = roguePromoCost(shop);
-                        const canPay = canPromo && rogueRun!.gold >= cost;
+                        const canPay =
+                          roguePromoCandidates(promo).length > 0 && rogueRun!.gold >= cost;
                         return `<button type="button" class="rogue-offer rogue-promo ${promo}${canPay ? '' : ' unaffordable'}" data-rogue-promo="${i}"${canPay ? '' : ' disabled'}>
                           <span class="rogue-promo-glyph"><svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">${unitTokenGlyphSvg(promo, 24)}</svg></span>
                           <span class="rogue-offer-name">${escapeHtml(label)}</span>
@@ -6153,7 +6280,7 @@ function renderRoguePromoAssign(): string {
   if (!roguePromoAssign || !rogueShop) return '';
   const { promo } = roguePromoAssign;
   const label = UNIT_TOKEN_LABEL[promo];
-  const targets = roguePromoCandidates();
+  const targets = roguePromoCandidates(promo);
   const rows = targets.length
     ? targets
         .map((p) => {
@@ -7020,13 +7147,10 @@ function inEditorSection(): boolean {
 function renderToolbar(): string {
   const terrainOnly = screen === 'editor' && editorTerrainOnly;
   const editorNav = inEditorSection() && !terrainOnly
-    ? `<nav class="editor-nav" aria-label="Levels, units, AI, roguelite, and unlocks">
+    ? `<nav class="editor-nav" aria-label="Levels, units, and AI">
         <button type="button" id="editor-nav-levels" class="${screen === 'levels' || screen === 'editor' ? 'active' : ''}">Levels</button>
         <button type="button" id="editor-nav-units" class="${screen === 'units' ? 'active' : ''}">Units</button>
         <button type="button" id="editor-nav-ai" class="${screen === 'ai' ? 'active' : ''}">AI</button>
-        <button type="button" id="editor-nav-roguelite" class="${screen === 'roguelite' ? 'active' : ''}">Roguelite</button>
-        <button type="button" id="editor-nav-unlocks" class="${screen === 'unlocks' ? 'active' : ''}">Unlocks</button>
-        <button type="button" id="editor-nav-sound" title="Open the There Will Be Legions sound studio (http://127.0.0.1:5198) in a new tab">Sound</button>
       </nav>`
     : '';
   return `<div class="toolbar">
@@ -7292,6 +7416,9 @@ function renderStartScreen(): string {
           <button type="button" class="start-reset" data-start="editor">Editor</button>
           <button type="button" class="start-reset" data-start="tweditor">TW editor</button>
           <button type="button" class="start-reset" data-start="terrain">Terrain presets</button>
+          <button type="button" class="start-reset" data-start="rogueconfig">Roguelite settings</button>
+          <button type="button" class="start-reset" data-start="unlocks">Unlocks</button>
+          <button type="button" class="start-reset" data-start="sound" title="Open the There Will Be Legions sound studio (http://127.0.0.1:5198) in a new tab">Sound</button>
           <button type="button" id="reset-progress" class="start-reset">Reset progress</button>
         </div>
         ${renderAccountLine()}
@@ -7340,6 +7467,10 @@ function bindToolbarEvents() {
       else if (kind === 'totalwar') void enterCampaignPlay();
       else if (kind === 'tweditor') void enterCampaignMap();
       else if (kind === 'terrain') enterTerrainPresets();
+      else if (kind === 'rogueconfig') enterRogueConfig();
+      else if (kind === 'unlocks') enterRogueUnlocks();
+      // Sound studio: ~/htdocs/ChessArmy-tools/legions-studio, port 5198.
+      else if (kind === 'sound') window.open('http://127.0.0.1:5198/', '_blank', 'noopener');
     });
   });
   app.querySelector('#reset-progress')?.addEventListener('click', () => {
@@ -7394,20 +7525,6 @@ function bindToolbarEvents() {
     if (screen === 'ai') return;
     if (!confirmLeaveEditor()) return;
     enterAi();
-  });
-  app.querySelector('#editor-nav-roguelite')?.addEventListener('click', () => {
-    if (screen === 'roguelite') return;
-    if (!confirmLeaveEditor()) return;
-    enterRogueConfig();
-  });
-  app.querySelector('#editor-nav-unlocks')?.addEventListener('click', () => {
-    if (screen === 'unlocks') return;
-    if (!confirmLeaveEditor()) return;
-    enterRogueUnlocks();
-  });
-  // Sound studio: separate local tool (~/htdocs/ChessArmy-tools/legions-studio, port 5198).
-  app.querySelector('#editor-nav-sound')?.addEventListener('click', () => {
-    window.open('http://127.0.0.1:5198/', '_blank', 'noopener');
   });
   app.querySelector('#edit-this-level')?.addEventListener('click', () => {
     if (!activeLevelId) return;
@@ -8289,56 +8406,9 @@ function levelCopyField(
   </div>`;
 }
 
-function renderTerrainGenPanel(): string {
-  const user = listUserTerrainPresets();
-  const row = (p: { id: string; name: string; builtin?: boolean; modified?: boolean; difficulty: number }) =>
-    `<li class="${p.id === editorTerrainPresetId ? 'active' : ''}">
-      <button type="button" data-terrain-load="${p.id}">${escapeHtml(p.name)} <span class="lvl-meta">D${p.difficulty}${p.builtin ? ` · built-in${p.modified ? ' · edited' : ''}` : ''}</span></button>
-      <button type="button" class="ghost" data-terrain-run="${p.id}" title="Load and generate">Gen</button>
-      ${
-        !p.builtin
-          ? `<button type="button" class="ghost danger" data-terrain-del="${p.id}" title="Delete">×</button>`
-          : p.modified
-            ? `<button type="button" class="ghost danger" data-terrain-reset="${p.id}" title="Restore factory settings">↺</button>`
-            : ''
-      }
-    </li>`;
-  const list = [...listBuiltinTerrainPresets(), ...user].map(row).join('');
-  const saved = user.find((p) => p.id === editorTerrainPresetId);
-  const layerRows = TERRAIN_LAYER_IDS.map((id) => {
-    const l = editorTerrainCfg.layers[id];
-    return `<div class="tg-row${l.amount > 0 ? ' on' : ''}" data-tg-row="${id}">
-      <span class="tg-name">${TERRAIN_LAYER_LABEL[id]}</span>
-      <label class="tg-range"><input type="range" min="0" max="${MAX_LAYER_AMOUNT}" value="${l.amount}" data-tg-layer="${id}" data-tg-field="amount" aria-label="${TERRAIN_LAYER_LABEL[id]} amount" /><output data-tg-val="${id}:amount">${l.amount}%</output></label>
-      <label class="tg-range" title="Chance each new tile attaches to a ${TERRAIN_LAYER_LABEL[id].toLowerCase()} tile that is already placed"><input type="range" min="0" max="100" step="5" value="${l.link}" data-tg-layer="${id}" data-tg-field="link" aria-label="${TERRAIN_LAYER_LABEL[id]} link chance" /><output data-tg-val="${id}:link">${l.link}%</output></label>
-      <select data-tg-layer="${id}" data-tg-field="bias" aria-label="${TERRAIN_LAYER_LABEL[id]} placement">
-        ${LAYER_BIASES.map((b) => `<option value="${b}"${l.bias === b ? ' selected' : ''}>${LAYER_BIAS_LABEL[b]}</option>`).join('')}
-      </select>
-    </div>`;
-  }).join('');
-  const builtinLoaded = listBuiltinTerrainPresets().find((p) => p.id === editorTerrainPresetId);
-  const hint = saved ? saved.name : builtinLoaded ? 'built-in' : 'unsaved';
+/** Option rows + temple row of the terrain generator (no panel chrome). */
+function terrainSettingsHtml(): string {
   return `
-    <section class="editor-panel editor-panel-armies editor-panel-terrain">
-      <details data-editor-terrain${editorTerrainGenOpen ? ' open' : ''}>
-        <summary>
-          <h3>Terrain generator</h3>
-          <span class="lvl-meta">${escapeHtml(editorTerrainName)} · ${hint}</span>
-        </summary>
-        <div class="editor-fold-body">
-          <div class="editor-save editor-army-save">
-            <input type="text" id="terrain-name" value="${escapeHtml(editorTerrainName)}" placeholder="Preset name" maxlength="48" />
-            <button type="button" id="terrain-save" class="primary">${saved || builtinLoaded ? 'Save' : 'Save new'}</button>
-            ${saved || builtinLoaded ? '<button type="button" id="terrain-save-as" class="ghost">Save as new</button>' : ''}
-          </div>
-          <div class="editor-library">
-            <span class="editor-label">Presets</span>
-            <ul class="editor-levels editor-formations">${list}</ul>
-          </div>
-          <div class="tg-layers">
-            <div class="tg-row tg-head"><span></span><span>Amount</span><span>Link chance</span><span>Placement</span></div>
-            ${layerRows}
-          </div>
           <div class="tg-opts">
             <label class="chk"><input type="checkbox" id="terrain-replace"${editorTerrainCfg.replace ? ' checked' : ''} /> Replace existing tiles, trees, houses, temples + grass</label>
             <label class="chk" title="Every slope is walkable (±1 steps)"><input type="checkbox" id="terrain-ramps"${editorTerrainCfg.ramps && !editorTerrainCfg.singleRamps ? ' checked' : ''} /> Ramps (±1 slopes)</label>
@@ -8355,14 +8425,84 @@ function renderTerrainGenPanel(): string {
             <label class="tg-range" title="Hexes one line outside an Edges / Center zone that are still open to that layer. 0 = hard limit.">Edge bleed
               <input type="range" min="0" max="100" step="5" id="terrain-bleed" value="${editorTerrainCfg.bleed}" /><output id="terrain-bleed-val">${editorTerrainCfg.bleed}%</output>
             </label>
+            <label title="How many lines deep the sides are. Used by every Top / Bottom / Left / Right / Edges / Middle / Center placement and the temple regions. Raise it on bigger maps.">Side depth <input type="number" id="terrain-edge-lines" min="1" max="${MAX_EDGE_LINES}" value="${editorTerrainCfg.edgeLines}" /></label>
             <label>Clear around units <input type="number" id="terrain-clear" min="0" max="${MAX_CLEAR_RADIUS}" value="${editorTerrainCfg.clearRadius}" /></label>
           </div>
+          <div class="tg-temple">
+            <label class="chk" title="Adds one temple on a tile of the chosen level, in one of the chosen regions. If that level is missing there, it is raised (following the ramp settings)."><input type="checkbox" id="terrain-temple"${editorTerrainCfg.temple.enabled ? ' checked' : ''} /> Temple</label>
+            <select id="terrain-temple-level" aria-label="Temple level"${editorTerrainCfg.temple.enabled ? '' : ' disabled'}>
+              ${TEMPLE_LEVELS.map((l) => `<option value="${l}"${editorTerrainCfg.temple.level === l ? ' selected' : ''}>${TEMPLE_LEVEL_LABEL[l]}</option>`).join('')}
+            </select>
+            ${TEMPLE_REGIONS.map((r) => `<label class="chk" title="One of the ticked regions is picked at random. None ticked = anywhere."><input type="checkbox" data-temple-region="${r}"${editorTerrainCfg.temple.regions.includes(r) ? ' checked' : ''}${editorTerrainCfg.temple.enabled ? '' : ' disabled'} /> ${TEMPLE_REGION_LABEL[r]}</label>`).join('')}
+          </div>
+  `;
+}
+
+/** Terrain presets screen: every setting below the layer sliders, shown beside them. */
+function renderTerrainSettingsPanel(): string {
+  return `
+    <section class="editor-panel editor-panel-terrain-settings">
+      <div class="editor-panel-head"><h3>Terrain settings</h3></div>
+      <div class="tg-settings">${terrainSettingsHtml()}</div>
+    </section>`;
+}
+
+function renderTerrainGenPanel(separateSettings = false): string {
+  const user = listUserTerrainPresets();
+  const row = (p: { id: string; name: string; builtin?: boolean; modified?: boolean; difficulty: number }) =>
+    `<li class="${p.id === editorTerrainPresetId ? 'active' : ''}">
+      <button type="button" data-terrain-load="${p.id}">${escapeHtml(p.name)} <span class="lvl-meta">D${p.difficulty}</span></button>
+      <button type="button" class="ghost" data-terrain-run="${p.id}" title="Load and generate">Gen</button>
+      ${
+        !p.builtin
+          ? `<button type="button" class="ghost danger" data-terrain-del="${p.id}" title="Delete">×</button>`
+          : p.modified
+            ? `<button type="button" class="ghost danger" data-terrain-reset="${p.id}" title="Restore factory settings">↺</button>`
+            : ''
+      }
+    </li>`;
+  const list = [...listBuiltinTerrainPresets(), ...user].map(row).join('');
+  const saved = user.find((p) => p.id === editorTerrainPresetId);
+  const layerRows = TERRAIN_LAYER_IDS.map((id) => {
+    const l = editorTerrainCfg.layers[id];
+    return `<div class="tg-row${l.amount > 0 ? ' on' : ''}" data-tg-row="${id}">
+      <span class="tg-name">${TERRAIN_LAYER_LABEL[id]}</span>
+      <label class="tg-range"><input type="range" min="0" max="${MAX_LAYER_AMOUNT}" value="${l.amount}" data-tg-layer="${id}" data-tg-field="amount" aria-label="${TERRAIN_LAYER_LABEL[id]} amount" /><output data-tg-val="${id}:amount">${l.amount}%</output></label>
+      <label class="tg-range" title="${id === 'water' || id === 'palisade' ? `Chance this pairs with another ${TERRAIN_LAYER_LABEL[id].toLowerCase()}. Groups stay at 2, north–south more often than east–west. Edge bleed can add a third.` : `Chance each new tile attaches to a ${TERRAIN_LAYER_LABEL[id].toLowerCase()} tile that is already placed`}"><input type="range" min="0" max="100" step="5" value="${l.link}" data-tg-layer="${id}" data-tg-field="link" aria-label="${TERRAIN_LAYER_LABEL[id]} link chance" /><output data-tg-val="${id}:link">${l.link}%</output></label>
+      <select data-tg-layer="${id}" data-tg-field="bias" aria-label="${TERRAIN_LAYER_LABEL[id]} placement">
+        ${LAYER_BIASES.map((b) => `<option value="${b}"${l.bias === b ? ' selected' : ''}>${LAYER_BIAS_LABEL[b]}</option>`).join('')}
+      </select>
+    </div>`;
+  }).join('');
+  const builtinLoaded = listBuiltinTerrainPresets().find((p) => p.id === editorTerrainPresetId);
+  return `
+    <section class="editor-panel editor-panel-armies editor-panel-terrain">
+      <details data-editor-terrain${editorTerrainGenOpen ? ' open' : ''}>
+        <summary>
+          <h3>Terrain generator</h3>
+          <span class="lvl-meta">${escapeHtml(editorTerrainName)}${saved || builtinLoaded ? '' : ' · unsaved'}</span>
+        </summary>
+        <div class="editor-fold-body">
+          <div class="editor-save editor-army-save">
+            <input type="text" id="terrain-name" value="${escapeHtml(editorTerrainName)}" placeholder="Preset name" maxlength="48" />
+            <button type="button" id="terrain-save" class="primary">${saved || builtinLoaded ? 'Save' : 'Save new'}</button>
+            ${saved || builtinLoaded ? '<button type="button" id="terrain-save-as" class="ghost">Save as new</button>' : ''}
+          </div>
+          <div class="editor-library">
+            <span class="editor-label">Presets</span>
+            <ul class="editor-levels editor-formations">${list}</ul>
+          </div>
+          <div class="tg-layers">
+            <div class="tg-row tg-head"><span></span><span>Amount</span><span>Link chance</span><span>Placement</span></div>
+            ${layerRows}
+          </div>
+          ${separateSettings ? '' : terrainSettingsHtml()}
           <div class="tg-run">
             <label>Seed <input type="number" id="terrain-seed" min="0" max="999999" value="${editorTerrainSeed}" /></label>
             <label class="chk"><input type="checkbox" id="terrain-lock"${editorTerrainLockSeed ? ' checked' : ''} /> Lock seed</label>
             <button type="button" id="terrain-generate" class="primary">Generate</button>
           </div>
-          <p class="muted tg-status" id="terrain-status">${escapeHtml(editorTerrainStatus || 'Amount = % of free hexes. Link chance = odds a tile touches one of its own kind (0 scattered, 100 one blob). Undo reverts a generate. Units and flags/walls/boards stay untouched.')}</p>
+          <p class="muted tg-status" id="terrain-status">${escapeHtml(editorTerrainStatus || 'Amount = % of free hexes. Link chance = odds a tile touches one of its own kind (0 scattered, 100 one blob). Water and palisade stay in pairs, north–south more often than east–west; edge bleed can add a third. Undo reverts a generate. Units and flags/walls/boards stay untouched.')}</p>
         </div>
       </details>
     </section>`;
@@ -8888,7 +9028,7 @@ function renderUnitEditor(): string {
           <dd><strong>Hide</strong> (ability) invisible to enemies while on forest / long grass / house / temple. The Hide dock toggle shows only hideable dests. Breaks after the unit attacks or is hit, or moves over an open hex. A move that only crosses cover (forest / long grass) stays hidden, and the opponent does not see the step. Stepping onto cover again hides them. Owner still sees them. The hidden and exhausted icons follow the live status and leave when it ends</dd>
           <dd><strong>Category</strong> Modern / Ancient / Futuristic — filter above. Stock Ancient: Archer, Javelin, Horse archer, Light cavalry, Chariot archer, Cohort, Hoplite, Elephant, Barbarian, Peasant, Builder, Dude, Wolf, Catapult, Ballista. Stock Modern: Soldier, Scout, Bazooka, Sniper, Tank, General, Tower, Dummy. Stock Futuristic: Fighter, Gunship, Bomber, Frigate, Cruiser, Dreadnought</dd>
           <dd><strong>Kit</strong> icon + pathing through pieces / infantry. Does not reset numbers. Water and climb are per-unit, not kit. Tower, Javelin, Horse archer, Dude, Wolf and the spaceship kits are glyph only</dd>
-          <dd><strong>Abilities</strong> granted independently of kit. Hide / Javelin / Charge / Lunge / Build / Shields up / Bash / Berserk / Inspire replace the Special dock slot (a unit can have several). Build picks Trap, Palisade, Bridge, or Remove, then an adjacent hex. Shields up, Bash, Berserk, and Inspire fire when you press the button. Inspire (1 action, 1 turn) gives +1 attack / +1 armor to every same-side unit chained to the inspirer (not the inspirer itself unless a second source is in the chain); no stacking, lost when the chain breaks. Experimental: Generals inspire passively (localStorage chessarmy-exp-general-inspires = 0 turns it off). Lunge is also a promotion (grants the ability to zero-melee kits; thrust only along non-red melee faces). Inspire is also a promotion (grants the ability). Scout places the unit hidden at battle start (+2 map regenerates each in roguelite). Wealthy pays +1g after a win. Command is the General promotion, not an ability</dd>
+          <dd><strong>Abilities</strong> granted independently of kit. Hide / Javelin / Charge / Lunge / Build / Shields up / Bash / Berserk / Inspire replace the Special dock slot (a unit can have several). Build picks Trap, Palisade, Bridge, or Remove, then an adjacent hex. Shields up, Bash, Berserk, and Inspire fire when you press the button. Inspire (1 action, 1 turn) gives +1 melee attack / +1 armor to every same-side unit chained to the inspirer (not the inspirer itself unless a second source is in the chain); no stacking, lost when the chain breaks. Experimental: Generals inspire passively (localStorage chessarmy-exp-general-inspires = 0 turns it off). Lunge is also a promotion (grants the ability to zero-melee kits; thrust only along non-red melee faces). Inspire is also a promotion (grants the ability). Scout places the unit hidden at battle start (+2 map regenerates each in roguelite). Wealthy pays +1g after a win. Command is the General promotion, not an ability</dd>
           <dd><strong>Copy</strong> duplicates a unit (same kit / icon / rules). Rename, recategorize, or switch kit. Delete only copies.</dd>
           <dt>Move</dt>
           <dd><strong>Range</strong> hexes in a straight line per action. Standing on a hill, plateau, or mountain does not add steps</dd>
@@ -9715,7 +9855,7 @@ function runTerrainGen(): void {
   editorTokens = sanitizeTokens(res.tokens, cols, rows);
   editorBoardHex = null;
   editorStoryHex = null;
-  editorTerrainStatus = `Seed ${editorTerrainSeed}. ${describePlaced(res.placed)}.${resized}`;
+  editorTerrainStatus = `Seed ${editorTerrainSeed}. ${describePlaced(res.placed, res.temple)}${resized}`;
 
   editorTerrainGenOpen = true;
   editorDirty = true;
@@ -9751,7 +9891,7 @@ function bindTerrainGenEvents(): void {
   });
   app.querySelectorAll<HTMLButtonElement>('[data-terrain-reset]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (!confirm('Restore this built-in preset to its factory settings?')) return;
+      if (!confirm('Restore this preset to its original settings?')) return;
       const id = btn.dataset.terrainReset!;
       const p = resetBuiltinTerrainPreset(id);
       if (p && editorTerrainPresetId === id) {
@@ -9832,6 +9972,11 @@ function bindTerrainGenEvents(): void {
     const out = app.querySelector<HTMLOutputElement>('#terrain-bleed-val');
     if (out) out.textContent = `${v}%`;
   });
+  app.querySelector<HTMLInputElement>('#terrain-edge-lines')?.addEventListener('change', (e) => {
+    const el = e.target as HTMLInputElement;
+    editorTerrainCfg.edgeLines = Math.max(1, Math.min(MAX_EDGE_LINES, Math.floor(Number(el.value)) || 1));
+    el.value = String(editorTerrainCfg.edgeLines);
+  });
   app.querySelector<HTMLInputElement>('#terrain-clear')?.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
     editorTerrainCfg.clearRadius = Math.max(
@@ -9839,6 +9984,29 @@ function bindTerrainGenEvents(): void {
       Math.min(MAX_CLEAR_RADIUS, Math.floor(Number(el.value)) || 0),
     );
     el.value = String(editorTerrainCfg.clearRadius);
+  });
+  app.querySelector<HTMLInputElement>('#terrain-temple')?.addEventListener('change', (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    editorTerrainCfg.temple.enabled = on;
+    app
+      .querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+        '#terrain-temple-level, input[data-temple-region]',
+      )
+      .forEach((el) => {
+        el.disabled = !on;
+      });
+  });
+  app.querySelector<HTMLSelectElement>('#terrain-temple-level')?.addEventListener('change', (e) => {
+    editorTerrainCfg.temple.level = Number((e.target as HTMLSelectElement).value) as TempleLevel;
+  });
+  app.querySelectorAll<HTMLInputElement>('input[data-temple-region]').forEach((el) => {
+    el.addEventListener('change', () => {
+      const r = el.dataset.templeRegion as TempleRegion;
+      const set = new Set(editorTerrainCfg.temple.regions);
+      if (el.checked) set.add(r);
+      else set.delete(r);
+      editorTerrainCfg.temple.regions = TEMPLE_REGIONS.filter((x) => set.has(x));
+    });
   });
   app.querySelector<HTMLInputElement>('#terrain-seed')?.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
@@ -9865,11 +10033,11 @@ function bindTerrainGenEvents(): void {
     if (asNew) {
       name = uniqueTerrainName(typed);
     } else if (clash?.builtin) {
-      if (clash.id !== editorTerrainPresetId && !confirm(`Overwrite built-in "${clash.name}"?`)) return;
+      if (clash.id !== editorTerrainPresetId && !confirm(`Overwrite "${clash.name}"?`)) return;
       saveBuiltinTerrainPreset(clash.id, editorTerrainCfg);
       editorTerrainPresetId = clash.id;
       editorTerrainName = clash.name;
-      editorTerrainStatus = `Saved built-in "${clash.name}" (↺ in the list restores the original).`;
+      editorTerrainStatus = `Saved "${clash.name}".`;
       render();
       return;
     } else if (clash) {
@@ -10039,27 +10207,70 @@ function installRogueUnlockToasts(): void {
   });
 }
 
-function showRogueUnlockToasts(items: RogueUnlockToast[]): void {
-  let host = document.getElementById('rogue-unlock-toasts');
+function rogueToastHost(id = 'rogue-unlock-toasts', extraClass = ''): HTMLElement {
+  let host = document.getElementById(id);
   if (!host) {
     host = document.createElement('div');
-    host.id = 'rogue-unlock-toasts';
-    host.className = 'rogue-unlock-toasts';
+    host.id = id;
+    host.className = `rogue-unlock-toasts ${extraClass}`.trim();
     host.setAttribute('aria-live', 'polite');
     document.body.appendChild(host);
   }
+  return host;
+}
+
+/** Temple prayer / spared-unit popups from the engine. */
+function showBlessingFx(events: readonly FxBlessing[]): void {
+  const host = rogueToastHost();
+  for (const ev of events) {
+    const el = document.createElement('div');
+    el.className = 'rogue-unlock-toast';
+    const ico = document.createElement('div');
+    ico.className = 'rogue-unlock-toast-ico';
+    ico.innerHTML = blessingGlyphSvg(ev.type, 28);
+    const body = document.createElement('div');
+    const title = document.createElement('strong');
+    const sub = document.createElement('span');
+    if (ev.kind === 'gain') {
+      title.textContent = `Blessed: ${BLESSING_LABEL[ev.type]}`;
+      sub.textContent = BLESSING_BLURB[ev.type];
+    } else {
+      const name = ev.unit ? (UNIT_STATS[ev.unit]?.name ?? ev.unit) : 'A unit';
+      title.textContent = `${BLESSING_LABEL[ev.type]}: ${name} fell`;
+      sub.textContent = 'It returns next battle with all its promotions.';
+    }
+    body.append(title, sub);
+    el.append(ico, body);
+    host.appendChild(el);
+    window.setTimeout(() => {
+      el.classList.add('is-out');
+      window.setTimeout(() => el.remove(), 350);
+    }, 4200);
+  }
+}
+
+function showRogueUnlockToasts(items: RogueUnlockToast[]): void {
+  // Unlocks sit in the middle of the screen; blessing popups stay bottom-right.
+  const host = rogueToastHost('rogue-unlock-center', 'is-center');
   for (const item of items) {
     const el = document.createElement('div');
     el.className = 'rogue-unlock-toast';
     const ico = document.createElement('div');
     ico.className = 'rogue-unlock-toast-ico';
-    ico.innerHTML = item.kind === 'unit' ? unitIcon(item.typeId as UnitType) : promoIcon(item.typeId as PromotionTokenType);
+    ico.innerHTML =
+      item.kind === 'unit'
+        ? unitIcon(item.typeId as UnitType)
+        : item.kind === 'blessing'
+          ? blessingGlyphSvg(item.typeId as BlessingType, 28)
+          : promoIcon(item.typeId as PromotionTokenType);
     const body = document.createElement('div');
     const title = document.createElement('strong');
     title.textContent =
       item.kind === 'unit'
         ? `New unit unlocked: ${item.name}`
-        : `New promotion unlocked: ${item.name}`;
+        : item.kind === 'blessing'
+          ? `New blessing unlocked: ${item.name}`
+          : `New promotion unlocked: ${item.name}`;
     body.appendChild(title);
     if (item.condition) {
       const sub = document.createElement('span');
@@ -10102,6 +10313,11 @@ function bindEvents() {
   }
   if (screen === 'unlocks') {
     bindRogueEraFilter();
+    app.querySelector('#rogue-reset-progress')?.addEventListener('click', () => {
+      if (!confirm('Reset all roguelite progress? This re-locks every unlock in this browser.')) return;
+      setRogueProgress(emptyRogueProgress());
+      render();
+    });
     return;
   }
 
@@ -10382,8 +10598,11 @@ function render() {
       <div class="board-wrap editor-mode terrain-only">
         ${renderToolbar()}
         <div class="terrain-only-top">
-          ${renderTerrainGenPanel()}
-          ${renderTerrainPreviewPanel()}
+          ${renderTerrainGenPanel(true)}
+          <div class="terrain-only-side">
+            ${renderTerrainSettingsPanel()}
+            ${renderTerrainPreviewPanel()}
+          </div>
         </div>
         <div class="board-stage">
           ${renderBoard()}

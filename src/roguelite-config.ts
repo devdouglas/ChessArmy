@@ -16,6 +16,7 @@ import {
   type UnitType,
 } from './engine';
 import { UNIT_STATS, UNIT_TYPES } from './roster';
+import { BLESSING_LABEL, BLESSING_TYPES, isBlessingType, type BlessingType } from './blessings';
 import {
   BUILTIN_TERRAIN_PRESETS,
   getTerrainPreset,
@@ -25,6 +26,8 @@ import {
 
 export const ROGUE_CONFIG_VERSION = 1;
 export const ROGUE_CONFIG_STORAGE_KEY = 'chessarmy-roguelite-config-v1';
+/** Previous admin save, kept so an accidental overwrite can be undone. */
+export const ROGUE_CONFIG_BACKUP_KEY = 'chessarmy-roguelite-config-backup-v1';
 export const ROGUE_PROGRESS_STORAGE_KEY = 'chessarmy-roguelite-progress-v1';
 
 export const ROGUE_UNLOCK_TYPES = [
@@ -123,11 +126,56 @@ export type RoguePromoCfg = {
   enemyAllowed: boolean;
 };
 
+export type RogueBlessingCfg = {
+  used: boolean;
+  unlock: RogueUnlock;
+  fromBattle: number;
+};
+
+/** Hex radius bounds for roguelite battle maps (the default map is 5). */
+export const ROGUE_MAP_RADIUS_MIN = 3;
+export const ROGUE_MAP_RADIUS_MAX = 9;
+const GOAL_LIST_MAX = 12;
+
+/** What the player is handed for winning a goal battle. */
+export type RogueGoalPrize = {
+  gold: number;
+  /** Units added to the army (units from other eras than the run's are skipped). */
+  units: UnitType[];
+  /** Permanent promotions, each stamped on a random survivor with a free slot. */
+  promos: PromotionTokenType[];
+  blessings: BlessingType[];
+};
+
+/** Rules that change from the battle after the goal onward. Later goals override earlier ones. */
+export type RogueGoalEffects = {
+  /** Hex radius of battle maps. null = unchanged. */
+  mapRadius: number | null;
+  /** Enemy promotions are active from the next battle (never later than they already are). */
+  enemyPromosOn: boolean;
+  /** One-off extra enemy units added for the next battle (they stay in the enemy army). */
+  enemyExtraUnits: number;
+  /** Victory shop size from the next battle. null = unchanged. */
+  shopSize: number | null;
+};
+
+/** A goal battle: winning `battle` pays the prize and applies the effects. The last goal ends the level. */
+export type RogueGoalCfg = {
+  battle: number;
+  title: string;
+  prize: RogueGoalPrize;
+  effects: RogueGoalEffects;
+};
+
 export type RogueConfig = {
   version: number;
   globals: RogueGlobals;
+  /** Sorted by battle, unique battles, never empty. The last one is `globals.goalBattles`. */
+  goals: RogueGoalCfg[];
   units: Record<string, Partial<RogueUnitCfg>>;
   promotions: Record<string, Partial<RoguePromoCfg>>;
+  /** Missing in older files: every blessing defaults to enabled and unlocked. */
+  blessings?: Record<string, Partial<RogueBlessingCfg>>;
   regions: Record<string, Partial<RogueRegionCfg>>;
 };
 
@@ -149,7 +197,7 @@ export type RogueProgress = {
   broken: Record<string, number>;
   /** Enemy kills scored by the player's unit type. */
   killsBy: Record<string, number>;
-  /** Unlock ids (`u:type` / `p:id`) already toasted. */
+  /** Unlock ids (`u:type` / `p:id` / `b:id`) already toasted. */
   seenUnlocks: string[];
 };
 
@@ -264,7 +312,8 @@ export function defaultPromoCfg(id: PromotionTokenType): RoguePromoCfg {
   const isGeneral = id === 'general';
   return {
     used: !isGeneral,
-    unlock: [{ type: 'always' }],
+    // Range +1 (damage) is earned: play 3 games to unlock it.
+    unlock: id === 'rangeDmg1' ? [{ type: 'playGames', count: 3 }] : [{ type: 'always' }],
     fromBattle: 1,
     inShop: !isGeneral,
     enemyAllowed: id !== 'general' && id !== 'scout' && id !== 'wealthy',
@@ -299,6 +348,20 @@ function mergePromo(id: PromotionTokenType, raw?: Partial<RoguePromoCfg>): Rogue
     fromBattle: raw.fromBattle == null ? d.fromBattle : int(raw.fromBattle, d.fromBattle, 1, 999),
     inShop: bool(raw.inShop, d.inShop),
     enemyAllowed: bool(raw.enemyAllowed, d.enemyAllowed),
+  };
+}
+
+function defaultBlessingCfg(_id: BlessingType): RogueBlessingCfg {
+  return { used: true, unlock: sanitizeUnlock({ type: 'always' }), fromBattle: 1 };
+}
+
+function mergeBlessing(id: BlessingType, raw?: Partial<RogueBlessingCfg>): RogueBlessingCfg {
+  const d = defaultBlessingCfg(id);
+  if (!raw) return d;
+  return {
+    used: usedFlag(raw, d.used),
+    unlock: raw.unlock ? sanitizeUnlock(raw.unlock) : d.unlock,
+    fromBattle: raw.fromBattle == null ? d.fromBattle : int(raw.fromBattle, d.fromBattle, 1, 999),
   };
 }
 
@@ -347,6 +410,81 @@ function rawRegionsMap(raw: unknown): Record<string, Partial<RogueRegionCfg>> {
   return out;
 }
 
+export function defaultRogueGoal(battle: number): RogueGoalCfg {
+  return {
+    battle: int(battle, 10, 1, 999),
+    title: '',
+    prize: { gold: 0, units: [], promos: [], blessings: [] },
+    effects: { mapRadius: null, enemyPromosOn: false, enemyExtraUnits: 0, shopSize: null },
+  };
+}
+
+function idList<T extends string>(raw: unknown, ok: (v: unknown) => v is T): T[] {
+  return Array.isArray(raw) ? raw.filter(ok).slice(0, GOAL_LIST_MAX) : [];
+}
+
+function isUnitTypeId(v: unknown): v is UnitType {
+  return typeof v === 'string' && (UNIT_TYPES as readonly string[]).includes(v);
+}
+
+function isPrizePromo(v: unknown): v is PromotionTokenType {
+  return (
+    typeof v === 'string' &&
+    v !== 'general' &&
+    (PROMOTION_TOKEN_TYPES as readonly string[]).includes(v)
+  );
+}
+
+function sanitizeGoal(raw: unknown): RogueGoalCfg | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const src = raw as {
+    battle?: unknown;
+    title?: unknown;
+    prize?: Partial<RogueGoalPrize>;
+    effects?: Partial<RogueGoalEffects>;
+  };
+  if (src.battle == null) return null;
+  const goal = defaultRogueGoal(int(src.battle, 10, 1, 999));
+  goal.title = typeof src.title === 'string' ? src.title.trim().slice(0, 60) : '';
+  const p = src.prize && typeof src.prize === 'object' ? src.prize : {};
+  goal.prize = {
+    gold: int(p.gold, 0, 0, 9999),
+    units: idList(p.units, isUnitTypeId),
+    promos: idList(p.promos, isPrizePromo),
+    blessings: idList(p.blessings, isBlessingType),
+  };
+  const e = src.effects && typeof src.effects === 'object' ? src.effects : {};
+  goal.effects = {
+    mapRadius:
+      e.mapRadius == null || (e.mapRadius as unknown) === ''
+        ? null
+        : int(e.mapRadius, 5, ROGUE_MAP_RADIUS_MIN, ROGUE_MAP_RADIUS_MAX),
+    enemyPromosOn: bool(e.enemyPromosOn, false),
+    enemyExtraUnits: int(e.enemyExtraUnits, 0, 0, 16),
+    shopSize:
+      e.shopSize == null || (e.shopSize as unknown) === '' ? null : int(e.shopSize, 3, 1, 12),
+  };
+  return goal;
+}
+
+/** Sorted, unique battles. Falls back to one empty goal at `fallbackBattle` (the old goalBattles). */
+export function sanitizeGoals(raw: unknown, fallbackBattle: number): RogueGoalCfg[] {
+  const out: RogueGoalCfg[] = [];
+  const seen = new Set<number>();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const g = sanitizeGoal(item);
+      if (!g || seen.has(g.battle)) continue;
+      seen.add(g.battle);
+      out.push(g);
+      if (out.length >= GOAL_LIST_MAX) break;
+    }
+  }
+  if (!out.length) out.push(defaultRogueGoal(fallbackBattle));
+  out.sort((a, b) => a.battle - b.battle);
+  return out;
+}
+
 export function sanitizeRogueConfig(raw: unknown): RogueConfig {
   const src = raw && typeof raw === 'object' ? (raw as Partial<RogueConfig>) : {};
   const g: Partial<RogueGlobals> = src.globals && typeof src.globals === 'object' ? src.globals : {};
@@ -384,7 +522,18 @@ export function sanitizeRogueConfig(raw: unknown): RogueConfig {
       if (id && val && typeof val === 'object') promotions[id] = { ...(val as Partial<RoguePromoCfg>) };
     }
   }
-  return { version: ROGUE_CONFIG_VERSION, globals, units, promotions, regions };
+  const blessings: Record<string, Partial<RogueBlessingCfg>> = {};
+  if (src.blessings && typeof src.blessings === 'object') {
+    for (const [id, val] of Object.entries(src.blessings)) {
+      if (isBlessingType(id) && val && typeof val === 'object') {
+        blessings[id] = { ...(val as Partial<RogueBlessingCfg>) };
+      }
+    }
+  }
+  const goals = sanitizeGoals((src as { goals?: unknown }).goals, globals.goalBattles);
+  // The last goal is the level end; keep the old single-number field in step with it.
+  globals.goalBattles = goals[goals.length - 1]!.battle;
+  return { version: ROGUE_CONFIG_VERSION, globals, goals, units, promotions, blessings, regions };
 }
 
 export const DEFAULT_ROGUE_CONFIG: RogueConfig = sanitizeRogueConfig({
@@ -394,8 +543,147 @@ export const DEFAULT_ROGUE_CONFIG: RogueConfig = sanitizeRogueConfig({
   promotions: {},
 });
 
-let current: RogueConfig = structuredCloneDefault();
+/** Local override wins from the first frame; shipped JSON only fills in when there is none. */
+let current: RogueConfig = readLocalOverride() ?? structuredCloneDefault();
 let loadedFromFile = false;
+/** True once loadRogueConfig has merged shipped + local + server. Admin saves wait for this. */
+let configReady = false;
+
+/** Set while a local save has not reached the server. Survives reloads, so an offline edit is not lost. */
+const ROGUE_UNPUSHED_KEY = 'chessarmy-roguelite-config-unpushed-v1';
+
+function setUnpushed(on: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (on) localStorage.setItem(ROGUE_UNPUSHED_KEY, '1');
+    else localStorage.removeItem(ROGUE_UNPUSHED_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+
+function hasUnpushed(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && !!localStorage.getItem(ROGUE_UNPUSHED_KEY);
+  } catch {
+    return false;
+  }
+}
+
+/** Same save key as the level/unit store (sync.ts). */
+const ROGUE_SERVER_KEY = 'warchess-oneshot';
+/** Browser copy is the working copy; the server file is the saved copy (overwritten on every push). */
+export type RogueServerState = 'idle' | 'saving' | 'saved' | 'offline';
+let serverState: RogueServerState = 'idle';
+let serverListener: ((s: RogueServerState) => void) | null = null;
+let pushTimer = 0;
+let pendingPush = false;
+
+export function getRogueServerState(): RogueServerState {
+  return serverState;
+}
+
+export function onRogueServerState(fn: ((s: RogueServerState) => void) | null): void {
+  serverListener = fn;
+}
+
+function setServerState(next: RogueServerState): void {
+  serverState = next;
+  serverListener?.(next);
+}
+
+function rogueServerUrl(): string | null {
+  if (typeof fetch === 'undefined' || typeof document === 'undefined') return null;
+  return new URL('api.php?roguelite=1', document.baseURI).href;
+}
+
+/** POST the full config; the server replaces its file. */
+async function postRogueConfig(body: string, keepalive: boolean): Promise<boolean> {
+  const url = rogueServerUrl();
+  if (!url) return false;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      keepalive,
+      headers: { 'Content-Type': 'application/json', 'X-Warchess-Key': ROGUE_SERVER_KEY },
+      body,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Push `current` now. Edits that land during the request queue another push. */
+export async function flushRoguePush(): Promise<boolean> {
+  clearTimeout(pushTimer);
+  pushTimer = 0;
+  if (!pendingPush) return serverState === 'saved';
+  pendingPush = false;
+  setServerState('saving');
+  const body = JSON.stringify(current);
+  const ok = await postRogueConfig(body, body.length < 60000);
+  if (ok) {
+    if (!pendingPush) setUnpushed(false);
+    setServerState(pendingPush ? 'saving' : 'saved');
+    return true;
+  }
+  pendingPush = true;
+  setServerState('offline');
+  return false;
+}
+
+function queueRoguePush(): void {
+  pendingPush = true;
+  setUnpushed(true);
+  setServerState('saving');
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => void flushRoguePush(), 400);
+}
+
+if (typeof window !== 'undefined') {
+  // Don't lose the last edit if the tab closes inside the debounce window.
+  window.addEventListener('pagehide', () => {
+    if (pendingPush) void flushRoguePush();
+  });
+}
+
+/** Fetch the server copy. Server wins when it has one; otherwise a browser-only copy is pushed up. */
+async function pullRogueServer(local: RogueConfig | null): Promise<void> {
+  const url = rogueServerUrl();
+  if (!url) return;
+  let server: RogueConfig | null;
+  try {
+    const res = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    const data = (await res.json()) as { config?: unknown };
+    server = data.config ? sanitizeRogueConfig(data.config) : null;
+  } catch {
+    setServerState('offline');
+    return;
+  }
+  // Unpushed local edit (saved while the server was unreachable): it wins over the server copy.
+  if (server && !(local && hasUnpushed())) {
+    current = server;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(ROGUE_CONFIG_STORAGE_KEY, JSON.stringify(server));
+      }
+    } catch {
+      /* private mode: server copy still applies this session */
+    }
+    setServerState('saved');
+  } else if (local) {
+    queueRoguePush();
+  } else {
+    setServerState('idle');
+  }
+}
+
+export function isRogueConfigReady(): boolean {
+  return configReady;
+}
 
 export function regionRogueCfg(id: string, cfg: RogueConfig = current): RogueRegionCfg {
   return mergeRegion(id, cfg.regions[id]);
@@ -464,6 +752,10 @@ export function unitRogueCfg(type: UnitType): RogueUnitCfg {
 
 export function promoRogueCfg(id: PromotionTokenType): RoguePromoCfg {
   return mergePromo(id, current.promotions[id]);
+}
+
+export function blessingRogueCfg(id: BlessingType, cfg: RogueConfig = current): RogueBlessingCfg {
+  return mergeBlessing(id, cfg.blessings?.[id]);
 }
 
 function intMap(raw: unknown, max = 99999): Record<string, number> {
@@ -558,7 +850,7 @@ function seenUnlockIds(raw: unknown): string[] {
   const seen = new Set<string>();
   for (const id of raw) {
     if (typeof id !== 'string' || !id || seen.has(id)) continue;
-    if (!id.startsWith('u:') && !id.startsWith('p:')) continue;
+    if (!id.startsWith('u:') && !id.startsWith('p:') && !id.startsWith('b:')) continue;
     seen.add(id);
     out.push(id);
   }
@@ -567,7 +859,7 @@ function seenUnlockIds(raw: unknown): string[] {
 
 export type RogueUnlockToast = {
   id: string;
-  kind: 'unit' | 'promo';
+  kind: 'unit' | 'promo' | 'blessing';
   typeId: string;
   name: string;
   condition?: string;
@@ -594,11 +886,26 @@ export function unlockedRogueItemIds(progress: RogueProgress, battle = Math.max(
     if (!c.used) continue;
     if (unlockSatisfied(c.unlock, progress, battle)) out.push(`p:${id}`);
   }
+  for (const id of BLESSING_TYPES) {
+    const c = blessingRogueCfg(id);
+    if (!c.used) continue;
+    if (unlockSatisfied(c.unlock, progress, battle)) out.push(`b:${id}`);
+  }
   return out;
 }
 
 function toastForUnlock(id: string, prev: RogueProgress, next: RogueProgress, battle: number): RogueUnlockToast {
   const typeId = id.slice(2);
+  if (id.startsWith('b:')) {
+    const c = blessingRogueCfg(typeId as BlessingType);
+    return {
+      id,
+      kind: 'blessing',
+      typeId,
+      name: BLESSING_LABEL[typeId as BlessingType] ?? typeId,
+      condition: newlyMetConditionLine(c.unlock, prev, next, battle),
+    };
+  }
   if (id.startsWith('p:')) {
     const c = promoRogueCfg(typeId as PromotionTokenType);
     return {
@@ -1002,7 +1309,8 @@ export function unitAvailableInRun(type: UnitType, battle: number, purpose: Rogu
   if (purpose === 'shop' && !c.inShop) return false;
   if (purpose === 'start' && !c.inStartPool) return false;
   if (purpose === 'enemy' && !c.inEnemyPool) return false;
-  if (!unlockSatisfied(c.unlock, progress, battle)) return false;
+  // Unlocks are player progress; the enemy only follows the battle range.
+  if (purpose !== 'enemy' && !unlockSatisfied(c.unlock, progress, battle)) return false;
   if (battle < c.fromBattle) return false;
   if (c.toBattle != null && battle > c.toBattle) return false;
   return true;
@@ -1018,9 +1326,17 @@ export function promoAvailableInRun(
   if (!c.used) return false;
   if (purpose === 'shop' && !c.inShop) return false;
   if (purpose === 'enemy' && !c.enemyAllowed) return false;
-  if (!unlockSatisfied(c.unlock, progress, battle)) return false;
+  if (purpose !== 'enemy' && !unlockSatisfied(c.unlock, progress, battle)) return false;
   if (battle < c.fromBattle) return false;
   return true;
+}
+
+/** Blessing is switched on, unlocked, and in range for this battle. */
+export function blessingAvailableInRun(id: BlessingType, battle: number, progress: RogueProgress): boolean {
+  const c = blessingRogueCfg(id);
+  if (!c.used) return false;
+  if (!unlockSatisfied(c.unlock, progress, battle)) return false;
+  return battle >= c.fromBattle;
 }
 
 export function configuredUnitCost(type: UnitType): number {
@@ -1034,15 +1350,49 @@ export function applyRogueConfig(raw: unknown): RogueConfig {
   return current;
 }
 
-export function saveRogueConfigLocal(cfg: RogueConfig): RogueConfig {
+/**
+ * Write the override to localStorage. Returns false when nothing was stored
+ * (storage full, private mode, or config not loaded yet). The previous stored
+ * value moves to the backup key first.
+ */
+export function saveRogueConfigLocal(cfg: RogueConfig): boolean {
+  if (!configReady) return false;
   current = sanitizeRogueConfig(cfg);
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(ROGUE_CONFIG_STORAGE_KEY, JSON.stringify(current));
-    }
+    if (typeof localStorage === 'undefined') return false;
+    const prev = localStorage.getItem(ROGUE_CONFIG_STORAGE_KEY);
+    if (prev) localStorage.setItem(ROGUE_CONFIG_BACKUP_KEY, prev);
+    localStorage.setItem(ROGUE_CONFIG_STORAGE_KEY, JSON.stringify(current));
   } catch {
-    /* private mode */
+    return false;
   }
+  queueRoguePush();
+  return true;
+}
+
+export function hasRogueConfigBackup(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && !!localStorage.getItem(ROGUE_CONFIG_BACKUP_KEY);
+  } catch {
+    return false;
+  }
+}
+
+/** Swap the previous save back in (and keep the current one as the new backup). */
+export function restoreRogueConfigBackup(): RogueConfig | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(ROGUE_CONFIG_BACKUP_KEY);
+    if (!raw) return null;
+    const cfg = sanitizeRogueConfig(JSON.parse(raw) as unknown);
+    const cur = localStorage.getItem(ROGUE_CONFIG_STORAGE_KEY);
+    if (cur) localStorage.setItem(ROGUE_CONFIG_BACKUP_KEY, cur);
+    localStorage.setItem(ROGUE_CONFIG_STORAGE_KEY, JSON.stringify(cfg));
+    current = cfg;
+  } catch {
+    return null;
+  }
+  queueRoguePush();
   return current;
 }
 
@@ -1077,10 +1427,11 @@ function readLocalOverride(): RogueConfig | null {
  * Load shipped JSON then apply a localStorage override (admin edits).
  * Safe to call more than once. Missing files leave the built-in seed in place.
  */
-export async function loadRogueConfig(): Promise<RogueConfig> {
+export async function loadRogueConfig(opts: { skipServer?: boolean } = {}): Promise<RogueConfig> {
   if (typeof fetch === 'undefined') {
     const local = readLocalOverride();
     if (local) current = local;
+    configReady = true;
     return current;
   }
   if (!loadedFromFile) {
@@ -1097,12 +1448,17 @@ export async function loadRogueConfig(): Promise<RogueConfig> {
   }
   const local = readLocalOverride();
   if (local) current = local;
+  if (!opts.skipServer) await pullRogueServer(local);
+  configReady = true;
   return current;
 }
 
-export function reloadShippedRogueConfig(): Promise<RogueConfig> {
+export async function reloadShippedRogueConfig(): Promise<RogueConfig> {
   loadedFromFile = false;
   current = structuredCloneDefault();
   clearRogueConfigLocal();
-  return loadRogueConfig();
+  // Skip the server pull: it still holds the old config until this push replaces it.
+  const cfg = await loadRogueConfig({ skipServer: true });
+  queueRoguePush();
+  return cfg;
 }

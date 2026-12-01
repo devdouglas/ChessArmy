@@ -1,11 +1,11 @@
 {
   "name": "chess-army-prototype",
   "private": true,
-  "version": "0.6.82",
+  "version": "0.6.83",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && node scripts/obfuscate-dist.mjs",
+    "build": "tsc && vite build && node scripts/obfuscate-dist.mjs && rm -f dist/data/roguelite-config.json dist/data/roguelite-config.prev.json",
     "build:plugin": "npm run build && rm -rf wordpress/chessarmy-progress/game && cp -R dist wordpress/chessarmy-progress/game",
     "preview": "vite preview",
     "obfuscate": "node scripts/obfuscate-dist.mjs",

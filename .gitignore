@@ -7,3 +7,7 @@ wordpress/chessarmy-progress/game/
 public/data/.lock
 public/data/*.tmp
 public/data/levels/*.tmp
+# Roguelite admin config lives on the server (api.php?roguelite=1), not in git.
+public/data/roguelite-config.json
+public/data/roguelite-config.json.tmp
+public/data/roguelite-config.prev.json

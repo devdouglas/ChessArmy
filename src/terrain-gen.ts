@@ -45,16 +45,64 @@ export const TERRAIN_LAYER_LABEL: Record<TerrainLayerId, string> = {
  * Hard limits. Edge placements use only the outer EDGE_LINES lines of that side(s);
  * center uses everything except those lines on all four sides.
  */
-export const LAYER_BIASES = ['any', 'center', 'edges-tb', 'edges-lr', 'edges-all'] as const;
+export const LAYER_BIASES = [
+  'any',
+  'center',
+  'middle',
+  'edges-tb',
+  'edges-lr',
+  'edges-all',
+  'top',
+  'bottom',
+  'left',
+  'right',
+] as const;
 export type LayerBias = (typeof LAYER_BIASES)[number];
 export const LAYER_BIAS_LABEL: Record<LayerBias, string> = {
   any: 'Anywhere',
   center: 'Center (no edges)',
+  middle: 'Middle (no top/bottom)',
   'edges-tb': 'Edges top/bottom',
   'edges-lr': 'Edges left/right',
   'edges-all': 'Edges all',
+  top: 'Top only',
+  bottom: 'Bottom only',
+  left: 'Left only',
+  right: 'Right only',
 };
+/** Default depth of an edge zone (lines in from the side). Editable per preset: `edgeLines`. */
 export const EDGE_LINES = 3;
+export const MAX_EDGE_LINES = 12;
+
+/**
+ * Temple: exactly one, dropped in one of the chosen regions on a tile of the chosen level.
+ * "N and up" = height ≥ N (3 = "only": the top level, nothing above it). When the region has
+ * no such tile, that elevation is created there (obeying the ramp settings).
+ */
+export const TEMPLE_LEVELS = [0, 1, 2, 3] as const;
+export type TempleLevel = (typeof TEMPLE_LEVELS)[number];
+export const TEMPLE_LEVEL_LABEL: Record<TempleLevel, string> = {
+  0: 'Lvl 0 and up',
+  1: 'Lvl 1 and up',
+  2: 'Lvl 2 and up',
+  3: 'Lvl 3 only',
+};
+export const TEMPLE_REGIONS = ['top', 'bottom', 'left', 'right', 'middle'] as const;
+export type TempleRegion = (typeof TEMPLE_REGIONS)[number];
+export const TEMPLE_REGION_LABEL: Record<TempleRegion, string> = {
+  top: 'Top',
+  bottom: 'Bottom',
+  left: 'Left',
+  right: 'Right',
+  middle: 'Middle',
+};
+export type TempleConfig = {
+  enabled: boolean;
+  level: TempleLevel;
+  /** One of these is picked at random. Empty = anywhere on the board. */
+  regions: TempleRegion[];
+};
+export const DEFAULT_TEMPLE: TempleConfig = { enabled: false, level: 0, regions: [] };
 /** Odds each extra single-ramp descent is added on top of the forced one. */
 export const SINGLE_RAMP_EXTRA = 0.12;
 
@@ -129,6 +177,10 @@ export type TerrainConfig = {
   difficulty: number;
   /** Hexes kept clear around every unit. */
   clearRadius: number;
+  /** How many lines deep the sides are (Top / Left / Edges … / Middle / Center zones). */
+  edgeLines: number;
+  /** One extra temple on a chosen level / region. */
+  temple: TempleConfig;
 };
 
 export type TerrainPreset = TerrainConfig & {
@@ -143,7 +195,10 @@ type LayerSpec = [amount: number, link?: number, bias?: LayerBias];
 function config(
   layers: Partial<Record<TerrainLayerId, LayerSpec>>,
   opts: Partial<
-  Pick<TerrainConfig, 'replace' | 'ramps' | 'singleRamps' | 'mirror' | 'mirrorAxis' | 'bleed' | 'difficulty' | 'clearRadius'>
+  Pick<
+    TerrainConfig,
+    'replace' | 'ramps' | 'singleRamps' | 'mirror' | 'mirrorAxis' | 'bleed' | 'difficulty' | 'clearRadius' | 'edgeLines' | 'temple'
+  >
 > = {},
 ): TerrainConfig {
   const out = {} as Record<TerrainLayerId, TerrainLayer>;
@@ -161,6 +216,8 @@ function config(
     bleed: opts.bleed ?? 0,
     difficulty: opts.difficulty ?? 1,
     clearRadius: opts.clearRadius ?? 1,
+    edgeLines: opts.edgeLines ?? EDGE_LINES,
+    temple: opts.temple ? cloneTemple(opts.temple) : cloneTemple(DEFAULT_TEMPLE),
   };
 }
 
@@ -257,6 +314,10 @@ export const BUILTIN_TERRAIN_PRESETS: TerrainPreset[] = [
 
 export const DEFAULT_TERRAIN_PRESET_ID = BUILTIN_TERRAIN_PRESETS[0]!.id;
 
+function cloneTemple(t: TempleConfig): TempleConfig {
+  return { enabled: t.enabled, level: t.level, regions: [...t.regions] };
+}
+
 export function cloneTerrainConfig(c: TerrainConfig): TerrainConfig {
   const layers = {} as Record<TerrainLayerId, TerrainLayer>;
   for (const id of TERRAIN_LAYER_IDS) layers[id] = { ...c.layers[id] };
@@ -270,6 +331,20 @@ export function cloneTerrainConfig(c: TerrainConfig): TerrainConfig {
     bleed: c.bleed,
     difficulty: c.difficulty,
     clearRadius: c.clearRadius,
+    edgeLines: c.edgeLines,
+    temple: cloneTemple(c.temple),
+  };
+}
+
+function sanitizeTemple(raw: unknown): TempleConfig {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<TempleConfig>;
+  const regions = Array.isArray(src.regions)
+    ? TEMPLE_REGIONS.filter((r) => (src.regions as unknown[]).includes(r))
+    : [];
+  return {
+    enabled: src.enabled === true,
+    level: clampInt(src.level, 0, 3, 0) as TempleLevel,
+    regions,
   };
 }
 
@@ -308,6 +383,8 @@ export function sanitizeTerrainConfig(raw: unknown): TerrainConfig {
     bleed: clampInt(src.bleed, 0, 100, 0),
     difficulty: clampInt(src.difficulty, 0, MAX_TERRAIN_DIFFICULTY, 1),
     clearRadius: clampInt(src.clearRadius, 0, MAX_CLEAR_RADIUS, 1),
+    edgeLines: clampInt(src.edgeLines, 1, MAX_EDGE_LINES, EDGE_LINES),
+    temple: sanitizeTemple(src.temple),
   };
 }
 
@@ -488,10 +565,20 @@ export type TerrainGenInput = {
   seed: number;
 };
 
+export type TempleResult = {
+  /** false = no free hex in the regions. */
+  placed: boolean;
+  level: TempleLevel;
+  /** true = the level was missing there and was raised for the temple. */
+  created: boolean;
+};
+
 export type TerrainGenResult = {
   terrain: Terrain[][];
   tokens: TileToken[];
   placed: Record<TerrainLayerId, number>;
+  /** null when the temple option is off. */
+  temple: TempleResult | null;
 };
 
 export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): TerrainGenResult {
@@ -555,28 +642,53 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
   const minY = Math.min(...pos.map((p) => p.y));
   const maxY = Math.max(...pos.map((p) => p.y));
   const eps = 1e-6;
-  const edgeIdx = new Map<string, { tb: number; lr: number }>();
+  // Lines from each side of the board (0 = outermost line).
+  type EdgeDist = { top: number; bottom: number; left: number; right: number; tb: number; lr: number };
+  const edgeIdx = new Map<string, EdgeDist>();
   cells.forEach((h, i) => {
     const { x, y } = pos[i]!;
+    const top = Math.floor((y - minY) / pitchY + eps);
+    const bottom = Math.floor((maxY - y) / pitchY + eps);
+    const left = Math.floor((x - minX) / pitchX + eps);
+    const right = Math.floor((maxX - x) / pitchX + eps);
     edgeIdx.set(key(h.col, h.row), {
-      tb: Math.floor(Math.min(y - minY, maxY - y) / pitchY + eps),
-      lr: Math.floor(Math.min(x - minX, maxX - x) / pitchX + eps),
+      top,
+      bottom,
+      left,
+      right,
+      tb: Math.min(top, bottom),
+      lr: Math.min(left, right),
     });
   });
+  /** Lines past the bias zone: 0 = inside it, Infinity = not a board hex. */
+  const zoneOver = (bias: LayerBias, c: number, r: number): number => {
+    if (bias === 'any') return 0;
+    const e = edgeIdx.get(key(c, r));
+    if (!e) return Infinity;
+    const n = cfg.edgeLines; // depth of an edge zone, in lines
+    return (
+      bias === 'center'
+        ? Math.max(n - e.tb, n - e.lr, 0)
+        : bias === 'middle'
+          ? Math.max(n - e.tb, 0)
+          : bias === 'edges-tb'
+            ? Math.max(e.tb - (n - 1), 0)
+            : bias === 'edges-lr'
+              ? Math.max(e.lr - (n - 1), 0)
+              : bias === 'top'
+                ? Math.max(e.top - (n - 1), 0)
+                : bias === 'bottom'
+                  ? Math.max(e.bottom - (n - 1), 0)
+                  : bias === 'left'
+                    ? Math.max(e.left - (n - 1), 0)
+                    : bias === 'right'
+                      ? Math.max(e.right - (n - 1), 0)
+                      : Math.max(Math.min(e.tb, e.lr) - (n - 1), 0)
+    );
+  };
   /** Hard placement limit: false = this layer may never use that hex. */
   const allowed = (bias: LayerBias, c: number, r: number): boolean => {
-    if (bias === 'any') return true;
-    const e = edgeIdx.get(key(c, r));
-    if (!e) return false;
-    // Lines past the allowed zone (0 = inside it).
-    const over =
-      bias === 'center'
-        ? Math.max(EDGE_LINES - e.tb, EDGE_LINES - e.lr, 0)
-        : bias === 'edges-tb'
-          ? Math.max(e.tb - (EDGE_LINES - 1), 0)
-          : bias === 'edges-lr'
-            ? Math.max(e.lr - (EDGE_LINES - 1), 0)
-            : Math.max(Math.min(e.tb, e.lr) - (EDGE_LINES - 1), 0);
+    const over = zoneOver(bias, c, r);
     if (over === 0) return true;
     // Edge bleed: the line just outside the zone is open with `bleed`% chance per hex.
     return over === 1 && cfg.bleed > 0 && rng() * 100 < cfg.bleed;
@@ -612,16 +724,18 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
 
   /**
    * One placement. With probability `layer.link`% the tile must touch a same-type
-   * tile (more same neighbours = likelier); otherwise it goes anywhere.
+   * tile (more same neighbours = likelier); otherwise it goes anywhere in `candidates`.
    */
   const pickLinked = (
     pool: Hex[],
     layer: TerrainLayer,
     isSame: (c: number, r: number) => boolean,
     extra: (h: Hex) => number = () => 1,
-  ): Hex => {
+    candidates: Hex[] = pool,
+  ): Hex | null => {
+    if (!candidates.length) return null;
     const sameN = (h: Hex) => nbs(h.col, h.row).filter((n) => isSame(n.col, n.row)).length;
-    const touching = rng() * 100 < layer.link ? pool.filter((h) => sameN(h) > 0) : [];
+    const touching = rng() * 100 < layer.link ? candidates.filter((h) => sameN(h) > 0) : [];
     if (touching.length) {
       return take(
         pool,
@@ -629,8 +743,66 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
         (h) => sameN(h) * extra(h),
       );
     }
-    return take(pool, pool, (h) => extra(h));
+    return take(pool, candidates, (h) => extra(h));
   };
+
+  /** Hex on the one line outside a zone — edge bleed may place it. */
+  const bleedHex = (bias: LayerBias, h: Hex) => zoneOver(bias, h.col, h.row) === 1;
+
+  /** East–west step (screen x) rather than a north–south step. */
+  const stepHorizontal = (a: Hex, b: Hex) => {
+    const pa = hexToPixel(a, 1, o);
+    const pb = hexToPixel(b, 1, o);
+    return Math.abs(pa.x - pb.x) > Math.abs(pa.y - pb.y);
+  };
+
+  /**
+   * Size of the same-type group if `h` were added. Neighbours that already connect
+   * count once, so a tile between two groups is the merged size.
+   */
+  const sameGroupSize = (h: Hex, isSame: (c: number, r: number) => boolean): number => {
+    const seen = new Set<string>();
+    const queue: Hex[] = [];
+    for (const nb of nbs(h.col, h.row)) {
+      if (!isSame(nb.col, nb.row)) continue;
+      const k = key(nb.col, nb.row);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      queue.push(nb);
+    }
+    let n = 1;
+    while (queue.length) {
+      const cur = queue.pop()!;
+      n++;
+      for (const nb of nbs(cur.col, cur.row)) {
+        const k = key(nb.col, nb.row);
+        if (seen.has(k) || !isSame(nb.col, nb.row)) continue;
+        seen.add(k);
+        queue.push(nb);
+      }
+    }
+    return n;
+  };
+
+  /**
+   * Water / palisade. Groups stay at 2 tiles. Continuing north–south is common;
+   * continuing east–west is rare (the type changes). Edge-bleed hexes skip the cap.
+   */
+  const NS_KEEP = 2.6;
+  const EW_KEEP = 0.22;
+  const spreadWeight = (h: Hex, isSame: (c: number, r: number) => boolean): number => {
+    let w = 1;
+    for (const nb of nbs(h.col, h.row)) {
+      if (!isSame(nb.col, nb.row)) continue;
+      w *= stepHorizontal(h, nb) ? EW_KEEP : NS_KEEP;
+    }
+    return w;
+  };
+  const cappedCandidates = (
+    pool: Hex[],
+    bias: LayerBias,
+    isSame: (c: number, r: number) => boolean,
+  ): Hex[] => pool.filter((h) => bleedHex(bias, h) || sameGroupSize(h, isSame) <= 2);
 
   const paintTerrain = (
     id: TerrainLayerId,
@@ -647,10 +819,18 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
         t[h.row]![h.col] === 'land',
     );
     const n = Math.min(pool.length, Math.round((pool.length * layer.amount) / 100));
+    const capSame = id === 'water';
     for (let i = 0; i < n; i++) {
-      const h = pickLinked(pool, layer, (x, y) => t[y]![x] === type, (c) =>
-        affinity(c.col, c.row),
+      const isSame = (x: number, y: number) => t[y]![x] === type;
+      const candidates = capSame ? cappedCandidates(pool, layer.bias, isSame) : pool;
+      const h = pickLinked(
+        pool,
+        layer,
+        isSame,
+        (c) => affinity(c.col, c.row) * (capSame ? spreadWeight(c, isSame) : 1),
+        candidates,
       );
+      if (!h) break;
       t[h.row]![h.col] = type;
       placed[id] += 1;
     }
@@ -743,16 +923,11 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
     }
   };
 
-  paintTerrain('water', 'water');
-  paintTerrain('hills', 'high');
-  paintTerrain('plateau', 'plateau', (c, r) => (nearHeight(c, r, 1) ? 3 : 1));
-  paintTerrain('mountain', 'rock', (c, r) => (nearHeight(c, r, 2) ? 3 : 1));
-
-  if (cfg.singleRamps) {
-    singleRampPass();
-  } else if (cfg.ramps) {
-    // Locked hexes can't be raised, so cap every other hex at (locked height + distance):
-    // that keeps slopes next to units / flags walkable too.
+  /**
+   * Locked hexes can't be raised, so every other hex is capped at (locked height + distance):
+   * that keeps slopes next to units / flags walkable too. Empty when nothing is locked.
+   */
+  const buildCap = (): Map<string, number> => {
     const cap = new Map<string, number>();
     for (const h of cells) {
       const k = key(h.col, h.row);
@@ -775,6 +950,66 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
         }
         if (!changed) break;
       }
+    }
+    return cap;
+  };
+
+  paintTerrain('water', 'water');
+  paintTerrain('hills', 'high');
+  paintTerrain('plateau', 'plateau', (c, r) => (nearHeight(c, r, 1) ? 3 : 1));
+  paintTerrain('mountain', 'rock', (c, r) => (nearHeight(c, r, 2) ? 3 : 1));
+
+  // Temple: one tile on the chosen level, in one of the chosen regions. It is picked now, before
+  // the ramp passes, so a freshly raised tile gets its steps like any other elevation.
+  let templeAt: Hex | null = null;
+  let templeCreated = false;
+  if (cfg.temple.enabled) {
+    const L = cfg.temple.level;
+    const hgt = (h: Hex) => terrainHeight(t[h.row]![h.col]!);
+    // A mirror overwrites the second half: the temple (and its raised tile) lives on the source half.
+    const mirrored = new Set(cfg.mirror !== 'off' ? mirrorPairs().map(([, b]) => key(b.col, b.row)) : []);
+    // With ramps on, a hex can't sit higher than (locked height + distance) and stay walkable.
+    const cap = cfg.ramps && !cfg.singleRamps ? buildCap() : new Map<string, number>();
+    const capOf = (h: Hex) => cap.get(key(h.col, h.row)) ?? Infinity;
+    const free = cells.filter((h) => {
+      const k = key(h.col, h.row);
+      if (locked.has(k) || tokenCells.has(k) || mirrored.has(k)) return false;
+      const tt = t[h.row]![h.col]!;
+      return tt !== 'water' && tt !== 'wall';
+    });
+    const regions: LayerBias[] = cfg.temple.regions.length ? cfg.temple.regions : ['any'];
+    const perRegion = regions.map((b) => free.filter((h) => zoneOver(b, h.col, h.row) === 0));
+    const pickList = (lists: Hex[][]): Hex[] | null => {
+      const ok = lists.filter((l) => l.length);
+      return ok.length ? ok[Math.floor(rng() * ok.length)]! : null;
+    };
+    // "N and up" = height ≥ N; level 3 is the top, so "3 only" is the same as "3 and up".
+    const fits = (h: Hex) => hgt(h) >= L && hgt(h) <= capOf(h);
+    const existing = pickList(perRegion.map((l) => l.filter(fits)));
+    let spot: Hex | null = null;
+    if (existing) {
+      spot = existing[Math.floor(rng() * existing.length)]!;
+    } else {
+      // Level missing in the regions: raise one tile to it (hills → plateau → mountain order).
+      const from =
+        pickList(perRegion.map((l) => l.filter((h) => capOf(h) >= L))) ?? pickList(perRegion);
+      if (from) {
+        spot = take([...from], from, (h) => (nearHeight(h.col, h.row, L - 1) ? 3 : 1));
+        t[spot.row]![spot.col] = HEIGHT_TERRAIN[L]!;
+        templeCreated = L > 0;
+      }
+    }
+    if (spot) {
+      templeAt = spot;
+      locked.add(key(spot.col, spot.row));
+    }
+  }
+
+  if (cfg.singleRamps) {
+    singleRampPass();
+  } else if (cfg.ramps) {
+    const cap = buildCap();
+    if (cap.size) {
       for (const h of cells) {
         const k = key(h.col, h.row);
         if (locked.has(k)) continue;
@@ -801,6 +1036,13 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
       if (!changed) break;
     }
   }
+  if (templeAt) {
+    // Ramps are done. Free the hex for the mirror pass (it copies the elevation across);
+    // wood stays off it, and the temple token itself goes in last.
+    const k = key(templeAt.col, templeAt.row);
+    locked.delete(k);
+    woodCells.add(k);
+  }
 
   /**
    * Copy the first half onto the second, in screen space. A hex is paired only with the
@@ -810,8 +1052,8 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
    * unpaired hexes are left as generated. Paired hexes with a unit, its clear radius,
    * or a structure are skipped.
    */
-  const mirrorPass = () => {
-    if (!cells.length) return;
+  function mirrorPairs(): Array<[Hex, Hex]> {
+    if (!cells.length) return [];
     const axis = cfg.mirror === 'reversed' ? 'rot' : cfg.mirrorAxis;
     const xs = pos.map((p) => p.x);
     const ys = pos.map((p) => p.y);
@@ -869,6 +1111,10 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
       copied.add(kb);
       pairs.push([a, b]);
     }
+    return pairs;
+  }
+  const mirrorPass = () => {
+    const pairs = mirrorPairs();
     const dest = new Set(pairs.map(([, b]) => key(b.col, b.row)));
     const from = new Map(pairs.map(([a, b]) => [key(a.col, a.row), b] as const));
     const next: TileToken[] = [];
@@ -899,8 +1145,18 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
         onTerrain.includes(t[h.row]![h.col]!),
     );
     const n = Math.min(pool.length, Math.round((pool.length * layer.amount) / 100));
+    const capSame = id === 'palisade';
     for (let i = 0; i < n; i++) {
-      const h = pickLinked(pool, layer, (x, y) => same.has(key(x, y)));
+      const isSame = (x: number, y: number) => same.has(key(x, y));
+      const candidates = capSame ? cappedCandidates(pool, layer.bias, isSame) : pool;
+      const h = pickLinked(
+        pool,
+        layer,
+        isSame,
+        capSame ? (c) => spreadWeight(c, isSame) : () => 1,
+        candidates,
+      );
+      if (!h) break;
       tokens.push({ type, col: h.col, row: h.row });
       same.add(key(h.col, h.row));
       woodCells.add(key(h.col, h.row));
@@ -943,12 +1199,28 @@ export function generateTerrain(cfg: TerrainConfig, input: TerrainGenInput): Ter
     }
   }
 
-  return { terrain: t, tokens, placed };
+  // Added after the mirror, so there is exactly one temple.
+  if (templeAt) tokens.push({ type: 'temple', col: templeAt.col, row: templeAt.row });
+
+  return {
+    terrain: t,
+    tokens,
+    placed,
+    temple: cfg.temple.enabled
+      ? { placed: templeAt !== null, level: cfg.temple.level, created: templeCreated }
+      : null,
+  };
 }
 
-export function describePlaced(placed: Record<TerrainLayerId, number>): string {
-  const parts = TERRAIN_LAYER_IDS.filter((id) => placed[id] > 0).map(
+export function describePlaced(placed: Record<TerrainLayerId, number>, temple?: TempleResult | null): string {
+  const parts: string[] = TERRAIN_LAYER_IDS.filter((id) => placed[id] > 0).map(
     (id) => `${placed[id]} ${TERRAIN_LAYER_LABEL[id].toLowerCase()}`,
   );
-  return parts.length ? `Placed ${parts.join(', ')}.` : 'Nothing placed — raise an amount, or free up space.';
+  if (temple?.placed) {
+    parts.push(`1 temple (lvl ${temple.level}${temple.created ? ', elevation raised' : ''})`);
+  }
+  const msg = parts.length
+    ? `Placed ${parts.join(', ')}.`
+    : 'Nothing placed — raise an amount, or free up space.';
+  return temple && !temple.placed ? `${msg} No free hex for the temple.` : msg;
 }

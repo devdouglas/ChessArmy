@@ -34,6 +34,7 @@ import {
 import type { AbilityId, BuildStructure } from './abilities';
 import { isBuildStructure } from './abilities';
 import { generalInspiresEnabled } from './experimental';
+import { BLESSING_LABEL, pickIndex, type BlessingType } from './blessings';
 export {
   ABILITY_BLURB,
   ABILITY_IDS,
@@ -284,6 +285,7 @@ export const MAX_UNIT_PROMOTIONS = 5;
 export const PROMOTION_TOKEN_TYPES = [
   'general',
   'range1',
+  'rangeDmg1',
   'defense1',
   'attack1',
   'ap1',
@@ -320,6 +322,7 @@ export const UNIT_TOKEN_LABEL: Record<UnitTokenType, string> = {
   sleep: 'Sleep',
   story: 'Story',
   range1: 'Range +1',
+  rangeDmg1: 'Range +1',
   defense1: 'Defense +1',
   attack1: 'Attack +1',
   ap1: 'AP +1',
@@ -336,8 +339,10 @@ export const PROMOTION_TOKEN_BLURB: Record<PromotionTokenType, string> = {
   general:
     'Command piece. HP +1, AP max +1, value +1. Immune to rout. Does not use a promotion slot. When command-kill is on, losing every General ends the army.',
   range1: '+1 shoot range (shooters only). Stacks as a V chevron.',
+  rangeDmg1:
+    '+1 shoot damage (shooters only; Attack +1 and Inspire do not add to shooting). Stacks as a V chevron.',
   defense1: '+1 armor on every face / ring. Stacks as a V chevron.',
-  attack1: '+1 melee, charge, shoot, and lunge damage. Stacks as a V chevron.',
+  attack1: '+1 melee, charge, and lunge damage. Does not add to shooting. Stacks as a V chevron.',
   ap1: '+1 AP max, +1 AP / turn, and +1 spend cap. Stacks as a V chevron.',
   hp2: '+2 max HP. Stacks as a V chevron.',
   allTerrain:
@@ -345,7 +350,7 @@ export const PROMOTION_TOKEN_BLURB: Record<PromotionTokenType, string> = {
   lunge:
     'Gain Lunge: thrust two hexes, melee both tiles. Zero-melee kits still thrust for 1 (+ Attack). Stacks as a V chevron.',
   inspire:
-    'Gain Inspire: spend an action to inspire the friendly units chained to this one for 1 turn (+1 attack, +1 armor, no stacking). Stacks as a V chevron.',
+    'Gain Inspire: spend an action to inspire the friendly units chained to this one for 1 turn (+1 melee attack, +1 armor, no stacking). Stacks as a V chevron.',
   scout:
     'At battle start, place this unit anywhere it can stand, hidden. Roguelite: +2 map regenerates per Scout unit. Stacks as a V chevron.',
   wealthy:
@@ -356,6 +361,7 @@ export const PROMOTION_TOKEN_BLURB: Record<PromotionTokenType, string> = {
 export const PROMOTION_TOKEN_COLOR: Record<PromotionTokenType, string> = {
   general: '#f0d060',
   range1: '#f0d060',
+  rangeDmg1: '#e8a040',
   defense1: '#8ab4e8',
   attack1: '#f0a070',
   ap1: '#9ad0a8',
@@ -482,9 +488,24 @@ export function armorBonusOf(piece: { unitTokens?: UnitTokenType[]; inspired?: b
   return countUnitToken(piece, 'defense1') + (piece.inspired ? INSPIRE_BONUS : 0);
 }
 
-/** Stacked Attack +1 promotions + inspiration — added to every outgoing damage value. */
+/** Stacked Attack +1 promotions + inspiration — melee, charge, and lunge damage only. */
 export function attackBonusOf(piece: { unitTokens?: UnitTokenType[]; inspired?: boolean }): number {
   return countUnitToken(piece, 'attack1') + (piece.inspired ? INSPIRE_BONUS : 0);
+}
+
+/**
+ * Range promotions need a shooter; Attack +1 needs a melee attack. Applies to any
+ * grant (shop, prize, enemy, editor). Other promotions fit every unit.
+ */
+export function promoFitsPiece(promo: UnitTokenType, type: UnitType): boolean {
+  if (promo === 'range1' || promo === 'rangeDmg1') return statsOf(type).shoot > 0;
+  if (promo === 'attack1') return statsOf(type).meleeDamage > 0;
+  return true;
+}
+
+/** Stacked Range +1 (damage) promotions — shoot and splash damage only. Attack and Inspire never add here. */
+export function rangedDamageBonusOf(piece: { unitTokens?: UnitTokenType[] }): number {
+  return countUnitToken(piece, 'rangeDmg1');
 }
 
 /** Stacked AP +1 promotions — +1 max pool, +1 granted each turn, +1 spend cap. */
@@ -539,12 +560,18 @@ export function meleeDamageOf(piece: Piece): number {
   return withAttackBonus(statsOf(piece.type).meleeDamage, piece);
 }
 
+function withRangedBonus(base: number, piece: Piece): number {
+  const n = Math.max(0, base);
+  if (n <= 0) return 0;
+  return n + rangedDamageBonusOf(piece);
+}
+
 export function shootDamageOf(piece: Piece): number {
-  return withAttackBonus(statsOf(piece.type).shootDamage, piece);
+  return withRangedBonus(statsOf(piece.type).shootDamage, piece);
 }
 
 export function splashDamageOf(piece: Piece): number {
-  return withAttackBonus(statsOf(piece.type).splashDamage, piece);
+  return withRangedBonus(statsOf(piece.type).splashDamage, piece);
 }
 
 /** Kickoff Sleep token — no move / shoot / turn until hit. */
@@ -696,8 +723,9 @@ export function isSolidTerrain(t: Terrain): boolean {
   return t === 'wall';
 }
 
+/** Solid stone. Temples are not walls: units walk in (and take a blessing). */
 export function isWallToken(type: TokenType | undefined): boolean {
-  return type === 'wall' || type === 'house' || type === 'temple';
+  return type === 'wall' || type === 'house';
 }
 
 export function isHouseToken(type: TokenType | undefined): boolean {
@@ -725,7 +753,7 @@ export function isWoodHpToken(type: TokenType | undefined): boolean {
   return isPalisadeToken(type) || isForestToken(type);
 }
 
-/** Wall / house / temple token (or leftover wall terrain) — blocks walk / LOS; rockets demolish. */
+/** Wall / house token (or leftover wall terrain) — blocks walk / LOS; rockets demolish. Temples are walk-in. */
 export function isWall(
   state: { tokens: TileToken[]; terrain: Terrain[][] },
   h: Hex,
@@ -1239,6 +1267,29 @@ export type GameState = {
   /** Friendly walked a message board. UI pops this then clears. */
   fxBoard?: FxBoard;
   pendingApFx?: Partial<Record<Side, string[]>>;
+  /**
+   * Roguelite: blessings the player holds right now. Undefined = blessings off this match
+   * (temples grant nothing, deaths are not spared).
+   */
+  blessings?: BlessingType[];
+  /** Blessings a temple may hand out (unlocked and enabled). */
+  blessingPool?: BlessingType[];
+  /** Temples (`col,row`) that already gave their blessing this match. */
+  templesUsed?: string[];
+  /** Player units spared by a blessing: rejoin the army next battle with these promotions. */
+  revived?: RevivedUnit[];
+  /** One-shot blessing popups for the UI. Cleared after play. */
+  fxBlessings?: FxBlessing[];
+};
+
+export type RevivedUnit = { type: UnitType; unitTokens?: UnitTokenType[] };
+export type FxBlessing = {
+  type: BlessingType;
+  kind: 'gain' | 'spare';
+  col: number;
+  row: number;
+  /** Unit type for `spare`. */
+  unit?: UnitType;
 };
 
 export type Action =
@@ -1605,6 +1656,42 @@ function hpOf(piece: Piece, hpMap?: Map<string, number>): number {
   return hpMap?.get(piece.id) ?? hpLeft(piece);
 }
 
+/** Roguelite: a player unit on a temple takes one random blessing (once per temple). */
+function enterTemple(state: GameState, piece: Piece, tok: TileToken): void {
+  if (tok.type !== 'temple' || !state.blessings) return;
+  if (!isSide(piece.side) || !isPlayerControlled(state, piece.side)) return;
+  const key = `${tok.col},${tok.row}`;
+  if (state.templesUsed?.includes(key)) return;
+  const pool = state.blessingPool ?? [];
+  if (!pool.length) return;
+  const type = pool[pickIndex(`${key}|${piece.id}|${state.turnNumber}`, pool.length)]!;
+  state.templesUsed = [...(state.templesUsed ?? []), key];
+  state.blessings = [...state.blessings, type];
+  state.log.push(`${unitLog(piece)} prays at the temple: ${BLESSING_LABEL[type]}`);
+  state.fxBlessings = [
+    ...(state.fxBlessings ?? []),
+    { type, kind: 'gain', col: tok.col, row: tok.row },
+  ];
+}
+
+/** "Protected by the gods": the first player unit to fall is kept for the next battle. */
+function spareFallen(state: GameState, victim: Piece): void {
+  if (!state.blessings || !isSide(victim.side) || !isPlayerControlled(state, victim.side)) return;
+  const at = state.blessings.indexOf('protected');
+  if (at < 0) return;
+  state.blessings = state.blessings.filter((_, i) => i !== at);
+  const tokens = promotionTokensOf(victim).filter((t) => t !== 'general');
+  state.revived = [
+    ...(state.revived ?? []),
+    { type: victim.type, ...(tokens.length ? { unitTokens: tokens } : {}) },
+  ];
+  state.log.push(`${unitLog(victim)} falls, but the gods will return them next battle`);
+  state.fxBlessings = [
+    ...(state.fxBlessings ?? []),
+    { type: 'protected', kind: 'spare', col: victim.col, row: victim.row, unit: victim.type },
+  ];
+}
+
 function applyDamage(
   state: GameState,
   victim: Piece,
@@ -1643,6 +1730,7 @@ function applyDamage(
         ...state.casualtyTypes,
         [victim.side]: { ...prev, [victim.type]: (prev[victim.type] ?? 0) + 1 },
       };
+      spareFallen(state, victim);
     }
     if (by && isSide(by.side) && isHostile(state, by.side, victim.side)) {
       const prevBy = state.killByTypes?.[by.side] ?? {};
@@ -1943,6 +2031,7 @@ function applyWalkTokens(
     for (const tok of tokensAt(state.tokens, h)) {
       if (tok.type === 'flag') claimFlag(state, piece, tok);
       if (tok.type === 'board') readBoard(state, piece, tok);
+      if (tok.type === 'temple') enterTemple(state, piece, tok);
     }
     if (applyEnterHazards(state, piece, h)) return;
   }
@@ -2632,6 +2721,13 @@ function cloneState(state: GameState): GameState {
     fxHits: state.fxHits?.map((h) => ({ ...h })),
     fxActionPoints: state.fxActionPoints?.map((h) => ({ ...h })),
     fxBoard: state.fxBoard ? { ...state.fxBoard } : undefined,
+    blessings: state.blessings ? [...state.blessings] : undefined,
+    templesUsed: state.templesUsed ? [...state.templesUsed] : undefined,
+    revived: state.revived?.map((u) => ({
+      ...u,
+      unitTokens: u.unitTokens ? [...u.unitTokens] : undefined,
+    })),
+    fxBlessings: state.fxBlessings?.map((b) => ({ ...b })),
     pendingApFx: state.pendingApFx
       ? {
           red: state.pendingApFx.red ? [...state.pendingApFx.red] : undefined,
@@ -3851,6 +3947,7 @@ function applyOneMarch(state: GameState, piece: Piece): MarchAnim | null {
         for (const tok of tokensAt(state.tokens, strike)) {
           if (tok.type === 'flag') claimFlag(state, piece, tok);
           if (tok.type === 'board') readBoard(state, piece, tok);
+          if (tok.type === 'temple') enterTemple(state, piece, tok);
         }
       }
     }
@@ -4889,6 +4986,7 @@ export function rotatePiece(state: GameState, pieceId: string, dir: HexDir): Gam
   next.fxHits = [];
   next.fxActionPoints = [];
   next.fxBoard = undefined;
+  next.fxBlessings = undefined;
   const piece = getPiece(next, pieceId);
   if (!piece || piece.side !== next.turn) return state;
   if (!statsOf(piece.type).hexArmor) return state;
@@ -4912,6 +5010,7 @@ export function passTurn(state: GameState, keepFx = false): GameState {
     next.fxHits = [];
     next.fxActionPoints = [];
     next.fxBoard = undefined;
+  next.fxBlessings = undefined;
   }
   if (next.winner) return next;
   next.log.push(sideLog(next.turn, 'End turn'));
@@ -4953,6 +5052,7 @@ function applyActionInner(state: GameState, action: Action): GameState {
   next.fxHits = [];
   next.fxActionPoints = [];
   next.fxBoard = undefined;
+  next.fxBlessings = undefined;
   if (next.winner) return next;
   // Combat below reads `inspired` — make sure it matches this board.
   refreshInspiration(next);
@@ -5374,6 +5474,7 @@ function applyActionInner(state: GameState, action: Action): GameState {
         for (const tok of tokensAt(next.tokens, h)) {
           if (tok.type === 'flag') claimFlag(next, piece, tok);
           if (tok.type === 'board') readBoard(next, piece, tok);
+          if (tok.type === 'temple') enterTemple(next, piece, tok);
         }
       }
       settleHide(next, piece, fromHex);

@@ -16,6 +16,7 @@ import {
   type UnitTokenType,
 } from './engine';
 import { hexCorners, type HexOrientation } from './hex';
+import type { BlessingType } from './blessings';
 import { cornerAt, southEdges } from './heights';
 
 export { pieceIconSvg } from './new_icons';
@@ -996,6 +997,14 @@ function promotionTypeIconInner(
   if (id === 'hp2') {
     return `<path fill="${color}" d="${HP_HEART}" transform="scale(0.72)"/>`;
   }
+  if (id === 'rangeDmg1') {
+    // Arrow with a burst head: shooting damage, not reach
+    return `<g fill="${color}">
+      <rect x="-5.2" y="-0.55" width="8.4" height="1.1" rx="0.3"/>
+      <path d="M2.2 -3.0 L5.6 0 L2.2 3.0 L3.0 0 Z"/>
+      <path d="M-5.6 -2.2 L-3.2 -0.55 L-5.6 1.1 Z"/>
+    </g>`;
+  }
   if (id === 'range1') {
     // Recurve bow + nocked arrow
     return `<g fill="${color}">
@@ -1172,6 +1181,17 @@ export function starGlyphSvg(
   const sw = kind === 'on' ? 0.7 : 1.1;
   return `<svg class="star-glyph ${kind}" viewBox="-8 -8 16 16" width="${size}" height="${size}" aria-hidden="true">
     <path d="${STAR_PATH}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+/** Blessing mark: golden shield under a halo, with small wings. */
+export function blessingGlyphSvg(_id: BlessingType = 'protected', size = 18): string {
+  return `<svg class="blessing-glyph" viewBox="-8 -8 16 16" width="${size}" height="${size}" aria-hidden="true">
+    <path d="M-2.6 -0.6 Q-5.4 -3.2 -7.4 -1.2 Q-6.2 0.4 -4.6 0.6 Q-6 1.6 -5.8 3 Q-3.6 2.8 -2.6 1.6 Z" fill="#e8e0b8" stroke="#b09a50" stroke-width="0.45" stroke-linejoin="round"/>
+    <path d="M2.6 -0.6 Q5.4 -3.2 7.4 -1.2 Q6.2 0.4 4.6 0.6 Q6 1.6 5.8 3 Q3.6 2.8 2.6 1.6 Z" fill="#e8e0b8" stroke="#b09a50" stroke-width="0.45" stroke-linejoin="round"/>
+    <path d="M0 -2.4 L3.1 -1.2 V1.8 Q3.1 4.6 0 6.3 Q-3.1 4.6 -3.1 1.8 V-1.2 Z" fill="#f0d060" stroke="#8a6a12" stroke-width="0.7" stroke-linejoin="round"/>
+    <path d="M0 -0.6 V3.6 M-1.6 1 H1.6" fill="none" stroke="#8a6a12" stroke-width="0.7" stroke-linecap="round"/>
+    <ellipse cx="0" cy="-4.9" rx="2.8" ry="1" fill="none" stroke="#f6e08a" stroke-width="0.8"/>
   </svg>`;
 }
 

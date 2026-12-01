@@ -1026,7 +1026,7 @@ export function createRogueInitialState(
     });
     terrain = gen.terrain;
     walls = gen.tokens;
-    log = `Red moves first. Roguelite hex R${disk.radius}: ${preset.name}. ${describePlaced(gen.placed)}`;
+    log = `Red moves first. Roguelite hex R${disk.radius}: ${preset.name}. ${describePlaced(gen.placed, gen.temple)}`;
   } else {
     walls = paintTerrain(terrain, clamped);
     log = `Red moves first. Roguelite hex R${disk.radius}: ${clamped.waterCount} water, ${clamped.rockCount} rock, ${clamped.palisadeCount} palisade, ${clamped.forestCount} forest, ${clamped.highCount} high, ${clamped.plateauCount} plateau.`;

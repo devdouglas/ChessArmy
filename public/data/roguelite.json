@@ -13,6 +13,14 @@
     "starGoldPerStar": 1,
     "endlessAfterGoal": true
   },
+  "goals": [
+    {
+      "battle": 10,
+      "title": "",
+      "prize": { "gold": 0, "units": [], "promos": [], "blessings": [] },
+      "effects": { "mapRadius": null, "enemyPromosOn": false, "enemyExtraUnits": 0, "shopSize": null }
+    }
+  ],
   "units": {
     "soldier": {
       "used": true,
@@ -620,6 +628,18 @@
       "unlock": [
         {
           "type": "always"
+        }
+      ],
+      "fromBattle": 1,
+      "inShop": true,
+      "enemyAllowed": true
+    },
+    "rangeDmg1": {
+      "used": true,
+      "unlock": [
+        {
+          "type": "playGames",
+          "count": 3
         }
       ],
       "fromBattle": 1,
