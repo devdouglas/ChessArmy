@@ -63,6 +63,12 @@ export const ROGUE_STAR_LABELS = [
   'General survives',
   'No units lost',
 ] as const;
+/** Anthony's Journey star copy: Fizzgig replaces the General star (Anthony dying ends the run). */
+export const ANTHONY_STAR_LABELS = [
+  'Win',
+  'Fizzgig survives',
+  'No other units lost',
+] as const;
 
 /** Live values from the roguelite config (seeded to the constants above). */
 export function rogueGoal(): number {
@@ -127,6 +133,27 @@ export function rogueEnemyPromoCount(battle: number): number {
   return Math.max(0, b - (rogueEnemyPromoStart(b) - 1));
 }
 
+/** True once a passed goal switched on the cavalry General rule for `battle`. */
+export function rogueCavalryGeneralOn(battle: number): boolean {
+  return goalsBefore(battle).some((g) => g.effects.cavalryGeneral);
+}
+
+/** Give the General promotion to the highest-value mounted unit (first one on a tie). */
+function giveCavalryGeneral(army: RogueUnit[]): RogueUnit[] {
+  let best = -1;
+  army.forEach((u, i) => {
+    const s = UNIT_STATS[u.type];
+    if (s?.unitClass !== 'mounted') return;
+    if (best < 0 || s.value > UNIT_STATS[army[best]!.type]!.value) best = i;
+  });
+  if (best < 0) return army;
+  const unit = army[best]!;
+  if (unit.unitTokens?.includes('general')) return army;
+  return army.map((u, i) =>
+    i === best ? { ...u, unitTokens: sanitizeUnitTokens([...(u.unitTokens ?? []), 'general']) } : u,
+  );
+}
+
 /** One-line summary of a goal's prize and effects for the victory screen. */
 export function describeRogueGoal(goal: RogueGoalCfg, period: Period): string {
   const era = sanitizePeriod(period);
@@ -145,6 +172,7 @@ export function describeRogueGoal(goal: RogueGoalCfg, period: Period): string {
   const fx: string[] = [];
   if (effects.mapRadius != null) fx.push(`map radius ${effects.mapRadius}`);
   if (effects.enemyPromosOn) fx.push('enemy promotions');
+  if (effects.cavalryGeneral) fx.push('General promotion on your best cavalry unit');
   if (effects.enemyExtraUnits) fx.push(`${effects.enemyExtraUnits} extra enemy unit${effects.enemyExtraUnits === 1 ? '' : 's'}`);
   if (effects.shopSize != null) fx.push(`shop size ${effects.shopSize}`);
   const fxText = fx.length ? `From now on: ${fx.join(', ')}.` : '';
@@ -167,7 +195,19 @@ export type RogueRun = {
   gold: number;
   /** Blessings the player holds. Consumed when they trigger. Missing on old runs. */
   blessings?: BlessingType[];
+  /** Anthony's Journey: fixed Anthony + Fizzgig start, game over only when Anthony dies. */
+  anthony?: boolean;
 };
+
+/** Anthony's Journey roster (unit ids from units.json). */
+export const ANTHONY_UNIT: UnitType = 'u-mw4vuw6xnwnt'; // Legionaire Anthony
+export const ANTHONY_COMPANION: UnitType = 'u-mx4q4s9k9j2a'; // Fizzgig (hero, not recruitable)
+export const ANTHONY_PERIOD: Period = 'ancient';
+
+/** Both Journey units exist in the loaded roster. */
+export function anthonyJourneyAvailable(): boolean {
+  return !!UNIT_STATS[ANTHONY_UNIT] && !!UNIT_STATS[ANTHONY_COMPANION];
+}
 
 /** Gold cost for each promotion after the first free pick. */
 export const ROGUE_PROMO_COST = 1;
@@ -262,10 +302,12 @@ export function rollRogueShopOffers(
 export function rollRoguePromotions(
   count = rogueShopSize(),
   battle = 1,
+  /** Anthony's Journey: Anthony is the only General. */
+  noGeneral = false,
 ): PromotionTokenType[] {
   const progress = getRogueProgress();
-  const pool = PROMOTION_TOKEN_TYPES.filter((t) =>
-    promoAvailableInRun(t, battle, 'shop', progress),
+  const pool = PROMOTION_TOKEN_TYPES.filter(
+    (t) => !(noGeneral && t === 'general') && promoAvailableInRun(t, battle, 'shop', progress),
   );
   const out: PromotionTokenType[] = [];
   const n = Math.max(0, Math.min(Math.floor(count), pool.length));
@@ -310,7 +352,7 @@ export function openRogueShop(
       starGold: stars * g.starGoldPerStar,
       wealthyGold: wealth * g.wealthyGoldPer,
       goalGold,
-      promotions: rollRoguePromotions(rogueShopSizeFor(nextBattle), nextBattle),
+      promotions: rollRoguePromotions(rogueShopSizeFor(nextBattle), nextBattle, run.anthony),
       freePromoTaken: false,
     },
   };
@@ -534,17 +576,30 @@ export function rogueArmyStamps(
   ];
 }
 
-export function createRogueRun(period: Period, aiStyle: AiStyle = 'aggressive'): RogueRun {
+export function createRogueRun(
+  period: Period,
+  aiStyle: AiStyle = 'aggressive',
+  opts: { anthony?: boolean } = {},
+): RogueRun {
+  const anthony = !!opts.anthony;
+  if (anthony) period = ANTHONY_PERIOD;
   const battle = 1;
   const playerArmy: RogueUnit[] = [];
   const enemyArmy: RogueUnit[] = [];
-  // General always starts on the era's Knight, or the highest-value start-pool unit.
-  playerArmy.push({
-    type: pickRogueKnight(period),
-    unitTokens: ['general'],
-  });
   const startCount = getRogueConfig().globals.startCount;
-  while (playerArmy.length < startCount) {
+  if (anthony) {
+    playerArmy.push(
+      { type: ANTHONY_UNIT, unitTokens: ['general'] },
+      { type: ANTHONY_COMPANION },
+    );
+  } else {
+    // General always starts on the era's Knight, or the highest-value start-pool unit.
+    playerArmy.push({
+      type: pickRogueKnight(period),
+      unitTokens: ['general'],
+    });
+  }
+  while (!anthony && playerArmy.length < startCount) {
     if (!rogueUnitPool(period, 'start', battle).length) break;
     playerArmy.push({
       type: pickRogueUnit(
@@ -578,6 +633,7 @@ export function createRogueRun(period: Period, aiStyle: AiStyle = 'aggressive'):
     aiStyle,
     gold: getRogueConfig().globals.startGold,
     blessings: [],
+    ...(anthony ? { anthony: true } : {}),
   };
   recordRogueRunStarted(run.gold);
   return run;
@@ -629,9 +685,16 @@ export function advanceRogueRun(
   const goal = rogueGoalAt(run.battle);
   const era = sanitizePeriod(run.period);
   const prizeUnits = (goal?.prize.units ?? []).filter((t) => UNIT_STATS[t]?.category === era);
-  const playerArmy = grantPrizePromos(
+  // Journey: a fallen Fizzgig comes back (fresh) for the next battle.
+  const fizzgigBack =
+    run.anthony &&
+    ![...livingPlayer, ...(carry.revived ?? [])].some((u) => u.type === ANTHONY_COMPANION)
+      ? [{ type: ANTHONY_COMPANION }]
+      : [];
+  const withPrize = grantPrizePromos(
     [
       ...livingPlayer,
+      ...fizzgigBack,
       ...(carry.revived ?? []).map((u): RogueUnit => ({
         type: u.type,
         ...(u.unitTokens?.length ? { unitTokens: [...u.unitTokens] } : {}),
@@ -641,6 +704,9 @@ export function advanceRogueRun(
     ],
     goal?.prize.promos ?? [],
   );
+  // Journey: Anthony stays the only General, so no cavalry General rule.
+  const playerArmy =
+    !run.anthony && rogueCavalryGeneralOn(battle) ? giveCavalryGeneral(withPrize) : withPrize;
   const grown = [...run.enemyArmy];
   const extra = 1 + (goal?.effects.enemyExtraUnits ?? 0);
   for (let i = 0; i < extra; i++) {

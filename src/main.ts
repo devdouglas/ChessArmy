@@ -367,8 +367,12 @@ import {
 import { pickAiAction } from './ai';
 import {
   ROGUE_STAR_LABELS,
+  ANTHONY_COMPANION,
+  ANTHONY_STAR_LABELS,
   advanceRogueRun,
   buyRogueShopOffer,
+  anthonyJourneyAvailable,
+  ANTHONY_PERIOD,
   createRogueRun,
   openRogueShop,
   rogueArmyStamps,
@@ -1101,13 +1105,17 @@ function regenScoutMap(): void {
   render();
 }
 
-function startRogueRun() {
+function startRogueRun(anthony = false) {
+  if (anthony) {
+    if (!anthonyJourneyAvailable()) return;
+    if (selectedPeriod !== ANTHONY_PERIOD) selectedPeriod = setSelectedPeriod(ANTHONY_PERIOD);
+  }
   if (eraPlayLocked()) return;
   rogueRunLostUnit = false;
   rogueLossRecorded = false;
-  if (!rogueUnitPool(selectedPeriod, 'start', 1).length) return;
+  if (!anthony && !rogueUnitPool(selectedPeriod, 'start', 1).length) return;
   rogueRunCompletionRecorded = false;
-  rogueRun = createRogueRun(selectedPeriod, 'aggressive');
+  rogueRun = createRogueRun(selectedPeriod, 'aggressive', { anthony });
   clearRogueShop();
   randomArmies = null;
   randomSetup = null;
@@ -1140,7 +1148,11 @@ function armyCounts(pieces: { side: string; type: string }[], side = 'red'): Rec
 
 function noteRogueRunLosses(): void {
   if (!rogueRun) return;
-  if (playerCasualties(state) > 0) rogueRunLostUnit = true;
+  // Journey: Fizzgig comes back, so only other losses count.
+  const lost = rogueRun.anthony
+    ? playerCasualties(state) - journeyFizzgigLosses()
+    : playerCasualties(state);
+  if (lost > 0) rogueRunLostUnit = true;
 }
 
 /** Persist kills / purse / no-loss / composition from the match that just ended. */
@@ -1454,7 +1466,8 @@ function withLevelRules(s: GameState, lvl?: SavedLevel | null): GameState {
   s.maxTurns = clampMaxTurns(lvl?.maxTurns ?? 0);
   s.aiStyles = sanitizeAiStyles(lvl?.aiStyles ?? s.aiStyles);
   s.actedIds = [];
-  s.generalSuccession = !!rogueRun;
+  // Anthony's Journey: no succession, so Anthony dying ends the run.
+  s.generalSuccession = !!rogueRun && !rogueRun.anthony;
   if (rogueRun) {
     s.blessings = [...(rogueRun.blessings ?? [])];
     s.blessingPool = rogueBlessingPool(rogueRun.battle);
@@ -3643,6 +3656,14 @@ function playerGeneralAlive(): boolean {
   return playerSides(state).some((s) => hasGeneral(state.pieces, s));
 }
 
+/** Journey: Fizzgig losses this battle. */
+function journeyFizzgigLosses(): number {
+  return playerSides(state).reduce(
+    (n, s) => n + (state.casualtyTypes?.[s]?.[ANTHONY_COMPANION] ?? 0),
+    0,
+  );
+}
+
 function starKinds(): ['on' | 'pending' | 'off', 'on' | 'pending' | 'off', 'on' | 'pending' | 'off'] {
   const won = playerTeamWon(state);
   const lost = !!state.winner && !won;
@@ -3654,6 +3675,16 @@ function starKinds(): ['on' | 'pending' | 'off', 'on' | 'pending' | 'off', 'on' 
     if (lost) return 'off';
     return possible ? 'pending' : 'off';
   };
+  if (rogueRun?.anthony) {
+    const fizzLosses = journeyFizzgigLosses();
+    const fizzOk = fizzLosses === 0;
+    const noLoss = playerCasualties(state) - fizzLosses === 0;
+    return [
+      live(won, true),
+      live(won && fizzOk, fizzOk),
+      live(won && noLoss, noLoss),
+    ];
+  }
   if (rogueRun) {
     const gen = playerGeneralAlive();
     const noLoss = playerCasualties(state) === 0;
@@ -3700,6 +3731,9 @@ function flagGoalLabel(): string {
 }
 
 function matchStarLabels(): [string, string, string] {
+  if (rogueRun?.anthony) {
+    return [ANTHONY_STAR_LABELS[0], ANTHONY_STAR_LABELS[1], ANTHONY_STAR_LABELS[2]];
+  }
   if (rogueRun) {
     return [ROGUE_STAR_LABELS[0], ROGUE_STAR_LABELS[1], ROGUE_STAR_LABELS[2]];
   }
@@ -7347,6 +7381,7 @@ function renderStartScreen(): string {
   const noRecruits = !rogueUnitPool(selectedPeriod, 'start', 1).length;
   const rg = getRogueConfig().globals;
   const rogueTitle = `2v2 randomised run. Win ${rg.goalBattles} for victory${rg.endlessAfterGoal ? ', then continue endless until you die' : ''}. From battle ${rg.enemyPromoStart} enemies get promotions (1, then 2, …). Killed units are gone for good. Stars + Wealthy pay gold. Scout units place hidden and grant map regenerates. Shop of ${rg.shopSize} recruits + promotions (${rg.firstPromoFree ? 'first free, extras ' : ''}${rg.promoCost}g) after each win; enemy gains one free unit.`;
+  const anthonyTitle = `Roguelite run (Ancient) with Legionaire Anthony (General) and Fizzgig. Only Anthony's death ends the run; other units can fall. No General succession.`;
   const rogueMeta = `Win ${rg.goalBattles}${rg.endlessAfterGoal ? '+' : ''} · promos`;
   const eraLock = eraClosed ? lockIconHtml() : '';
   const gateAttr = (empty: boolean, emptyTitle: string, openTitle: string) =>
@@ -7389,6 +7424,10 @@ function renderStartScreen(): string {
           <button type="button" class="start-opt" data-start="roguelite"${rogueGateAttr(rogueTitle)}>
             <span class="start-opt-name">${eraLock}Roguelite</span>
             <span class="start-opt-meta">${rogueGateMeta(rogueMeta)}</span>
+          </button>
+          <button type="button" class="start-opt" data-start="anthony"${eraIsWip(ANTHONY_PERIOD) && !isEraAdmin() ? ' disabled title="Under construction"' : anthonyJourneyAvailable() ? ` title="${anthonyTitle}"` : ' disabled title="Anthony or Fizzgig missing from the roster"'}>
+            <span class="start-opt-name">${eraIsWip(ANTHONY_PERIOD) && !isEraAdmin() ? lockIconHtml() : ''}Anthony’s Journey</span>
+            <span class="start-opt-meta">Legionaire Anthony + Fizzgig · Anthony dies, run ends</span>
           </button>
           <button type="button" class="start-opt" data-start="campaign"${gateAttr(!campaignN, 'Mark saved levels as Campaign in the Editor', 'Pick a campaign map vs AI. Finish one to unlock the next.')}>
             <span class="start-opt-name">${eraLock}Campaign</span>
@@ -7453,7 +7492,8 @@ function bindToolbarEvents() {
           kind === 'historical' ||
           kind === 'ai' ||
           kind === 'random' ||
-          kind === 'roguelite')
+          kind === 'roguelite' ||
+          kind === 'anthony')
       ) {
         return;
       }
@@ -7463,6 +7503,7 @@ function bindToolbarEvents() {
       else if (kind === 'ai') showMapPick('ai');
       else if (kind === 'random') openRandomSetup('ai');
       else if (kind === 'roguelite') startRogueRun();
+      else if (kind === 'anthony') startRogueRun(true);
       else if (kind === 'editor') enterLevels(true);
       else if (kind === 'totalwar') void enterCampaignPlay();
       else if (kind === 'tweditor') void enterCampaignMap();
@@ -10337,7 +10378,7 @@ function bindEvents() {
   app.querySelector('#end-rematch')?.addEventListener('click', () => reset(false));
   app.querySelector('#end-next')?.addEventListener('click', () => skipBriefing());
   app.querySelector('#end-rogue-next')?.addEventListener('click', () => advanceRogueBattle());
-  app.querySelector('#end-rogue-retry')?.addEventListener('click', () => startRogueRun());
+  app.querySelector('#end-rogue-retry')?.addEventListener('click', () => startRogueRun(!!rogueRun?.anthony));
   app.querySelectorAll<HTMLButtonElement>('[data-rogue-buy]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const i = Number(btn.dataset.rogueBuy);

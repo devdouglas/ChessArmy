@@ -155,6 +155,8 @@ export type RogueGoalEffects = {
   enemyPromosOn: boolean;
   /** One-off extra enemy units added for the next battle (they stay in the enemy army). */
   enemyExtraUnits: number;
+  /** From the next battle on, the highest-value cavalry (mounted) unit in the army also gets the General promotion. */
+  cavalryGeneral: boolean;
   /** Victory shop size from the next battle. null = unchanged. */
   shopSize: number | null;
 };
@@ -415,7 +417,13 @@ export function defaultRogueGoal(battle: number): RogueGoalCfg {
     battle: int(battle, 10, 1, 999),
     title: '',
     prize: { gold: 0, units: [], promos: [], blessings: [] },
-    effects: { mapRadius: null, enemyPromosOn: false, enemyExtraUnits: 0, shopSize: null },
+    effects: {
+      mapRadius: null,
+      enemyPromosOn: false,
+      enemyExtraUnits: 0,
+      cavalryGeneral: false,
+      shopSize: null,
+    },
   };
 }
 
@@ -461,6 +469,7 @@ function sanitizeGoal(raw: unknown): RogueGoalCfg | null {
         : int(e.mapRadius, 5, ROGUE_MAP_RADIUS_MIN, ROGUE_MAP_RADIUS_MAX),
     enemyPromosOn: bool(e.enemyPromosOn, false),
     enemyExtraUnits: int(e.enemyExtraUnits, 0, 0, 16),
+    cavalryGeneral: bool(e.cavalryGeneral, false),
     shopSize:
       e.shopSize == null || (e.shopSize as unknown) === '' ? null : int(e.shopSize, 3, 1, 12),
   };
