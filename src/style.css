@@ -3896,6 +3896,17 @@ svg.board .hex {
   min-width: min(26rem, 94vw);
 }
 
+@media (max-width: 450px) {
+  .end-card.has-rogue-shop {
+    padding: 1.5rem 1rem 1.2rem;
+    max-width: 96%;
+  }
+  
+  .rogue-shop {
+    margin: 0.25rem 0 0.65rem;
+  }
+}
+
 .rogue-gold-reward {
   position: relative;
   display: flex;
@@ -4019,23 +4030,24 @@ svg.board .hex {
 }
 
 .rogue-shop-offers {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 0.45rem;
 }
 
 .rogue-offer {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 0.28rem;
-  padding: 0.55rem 0.35rem;
+  gap: 0.65rem;
+  padding: 0.55rem 0.65rem;
   background: #1c221e;
   border: 1px solid #4a554c;
   color: var(--ink);
   cursor: pointer;
   font: inherit;
   min-height: var(--touch);
+  text-align: left;
 }
 
 .rogue-offer:hover:not(:disabled) {
@@ -4048,17 +4060,40 @@ svg.board .hex {
   cursor: not-allowed;
 }
 
+.rogue-offer-icon {
+  flex-shrink: 0;
+}
+
+.rogue-offer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
 .rogue-offer-name {
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   font-weight: 600;
-  text-align: center;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rogue-offer-stats {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.3;
 }
 
 .rogue-offer-cost {
-  font-size: 0.72rem;
+  font-size: 0.8rem;
+  font-weight: 600;
   color: #f0d060;
   letter-spacing: 0.03em;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .rogue-promo-head {
@@ -4069,8 +4104,8 @@ svg.board .hex {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.4rem;
-  height: 2.4rem;
+  width: 2rem;
+  height: 2rem;
   border-radius: 50%;
   background: #2a322c;
   border: 1px solid #5a5040;
@@ -4079,8 +4114,8 @@ svg.board .hex {
 
 .rogue-promo-glyph svg {
   display: block;
-  width: 2.15rem;
-  height: 2.15rem;
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 .rogue-offer.rogue-promo.range1 .rogue-promo-glyph {
@@ -4140,101 +4175,7 @@ svg.board .hex {
 
 .rogue-unit-block,
 .rogue-promo-block {
-  position: relative;
-}
-
-.rogue-unit-detail,
-.rogue-unit-tip,
-.rogue-promo-detail,
-.rogue-promo-tip {
-  margin: 0.4rem 0 0;
-  min-height: 2.7rem;
-  padding: 0.35rem 0.55rem;
-  font-size: 0.75rem;
-  line-height: 1.35;
-  text-align: center;
-}
-
-.rogue-unit-detail,
-.rogue-promo-detail {
-  color: var(--muted);
-  border: 1px solid transparent;
-}
-
-.rogue-unit-tip,
-.rogue-promo-tip {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  color: var(--ink);
-  background: #141a16;
-  border: 1px solid #4a554c;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.rogue-unit-tip {
-  min-height: 3.4rem;
-}
-
-.rogue-offer.rogue-unit:hover .rogue-unit-tip,
-.rogue-offer.rogue-unit:focus-visible .rogue-unit-tip,
-.rogue-offer.rogue-promo:hover .rogue-promo-tip,
-.rogue-offer.rogue-promo:focus-visible .rogue-promo-tip {
-  opacity: 1;
-}
-
-.rogue-unit-block:has(.rogue-offer.rogue-unit:hover) .rogue-unit-detail,
-.rogue-unit-block:has(.rogue-offer.rogue-unit:focus-visible) .rogue-unit-detail,
-.rogue-promo-block:has(.rogue-offer.rogue-promo:hover) .rogue-promo-detail,
-.rogue-promo-block:has(.rogue-offer.rogue-promo:focus-visible) .rogue-promo-detail {
-  visibility: hidden;
-}
-
-.rogue-unit-detail.is-hot {
-  color: var(--ink);
-  background: #141a16;
-  border-color: #4a554c;
-}
-
-.rogue-offer.rogue-promo.range1:hover .rogue-promo-tip,
-.rogue-offer.rogue-promo.range1:focus-visible .rogue-promo-tip {
-  border-color: #c9a227;
-}
-
-.rogue-offer.rogue-promo.rangeDmg1:hover .rogue-promo-tip,
-.rogue-offer.rogue-promo.rangeDmg1:focus-visible .rogue-promo-tip {
-  border-color: #d08a30;
-}
-
-.rogue-offer.rogue-promo.defense1:hover .rogue-promo-tip,
-.rogue-offer.rogue-promo.defense1:focus-visible .rogue-promo-tip {
-  border-color: #3d8ee0;
-}
-
-.rogue-offer.rogue-promo.attack1:hover .rogue-promo-tip,
-.rogue-offer.rogue-promo.attack1:focus-visible .rogue-promo-tip {
-  border-color: #e07040;
-}
-
-.rogue-offer.rogue-promo.ap1:hover .rogue-promo-tip,
-.rogue-offer.rogue-promo.ap1:focus-visible .rogue-promo-tip {
-  border-color: #5a9a6a;
-}
-
-.rogue-offer.rogue-promo.hp2:hover .rogue-promo-tip,
-.rogue-offer.rogue-promo.hp2:focus-visible .rogue-promo-tip {
-  border-color: #c05070;
-}
-
-.rogue-offer.rogue-promo.allTerrain:hover .rogue-promo-tip,
-.rogue-offer.rogue-promo.allTerrain:focus-visible .rogue-promo-tip {
-  border-color: #8a7040;
+  /* No special positioning needed for inline layout */
 }
 
 .rogue-promo-overlay {
@@ -4323,11 +4264,7 @@ svg.board .hex {
   overflow: visible;
 }
 
-@media (max-width: 520px) {
-  .rogue-shop-offers {
-    grid-template-columns: 1fr;
-  }
-}
+/* Shop now uses column layout by default for mobile-friendly compact rows */
 
 .end-card.random-setup {
   min-width: min(22rem, 92vw);
@@ -5452,6 +5389,49 @@ svg.board:has(.hl-tint.path) .hl-tint.plus {
 .action-bar-insp-mark,
 .action-bar-break {
   display: none;
+}
+
+/* Mobile responsive styles for action bar */
+@media (max-width: 450px) {
+  .action-bar {
+    grid-template-columns: 1fr;
+    gap: 0.45rem 0.5rem;
+    padding: 0.55rem 0.65rem;
+  }
+  
+  .action-bar-left,
+  .action-bar-center,
+  .action-bar-right {
+    justify-self: start;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  
+  .action-bar-name {
+    max-width: 10rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  
+  .action-bar-combat {
+    flex-wrap: wrap;
+  }
+  
+  .action-bar-left {
+    order: 1;
+  }
+  
+  .action-bar-right {
+    order: 2;
+  }
+  
+  .action-bar-center {
+    order: 3;
+  }
+  
+  .action-bar-meta {
+    order: 4;
+  }
 }
 
 .ap-pips {

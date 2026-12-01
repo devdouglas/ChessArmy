@@ -6215,25 +6215,23 @@ function renderEndOverlay(): string {
                         const s = UNIT_STATS[type];
                         const cost = rogueUnitCost(type);
                         const can = rogueRun!.gold >= cost;
+                        const resume = rogueUnitResume(type);
                         return `<button type="button" class="rogue-offer rogue-unit${can ? '' : ' unaffordable'}" data-rogue-buy="${i}"${can ? '' : ' disabled'}>
-                          <svg class="side-icon" viewBox="-10 -10 20 20" width="36" height="36" aria-hidden="true">
+                          <svg class="side-icon rogue-offer-icon" viewBox="-10 -10 20 20" width="32" height="32" aria-hidden="true">
                             <circle cx="0" cy="0" r="9.5" fill="${pieceColor('red')}" stroke="${armorColor(s.armor)}" stroke-width="2" />
                             <g fill="${iconInk('red')}" color="${iconInk('red')}">${pieceIconSvg(type, 16)}</g>
                           </svg>
-                          <span class="rogue-offer-name">${escapeHtml(s.name)}</span>
+                          <span class="rogue-offer-info">
+                            <span class="rogue-offer-name">${escapeHtml(s.name)}</span>
+                            <span class="rogue-offer-stats">${escapeHtml(resume)}</span>
+                          </span>
                           <span class="rogue-offer-cost">${cost}g</span>
-                          <span class="rogue-unit-tip">${escapeHtml(rogueUnitResume(type))}</span>
                         </button>`;
                       })
                       .join('')
                   : `<p class="rogue-shop-empty">Shelf empty — continue when ready.</p>`
               }
             </div>
-            ${
-              shop.offers.length
-                ? `<p class="rogue-unit-detail">Hover a recruit</p>`
-                : ''
-            }
           </div>
           <div class="rogue-shop-head rogue-promo-head">
             <span class="rogue-shop-hint">${
@@ -6259,21 +6257,18 @@ function renderEndOverlay(): string {
                         const canPay =
                           roguePromoCandidates(promo).length > 0 && rogueRun!.gold >= cost;
                         return `<button type="button" class="rogue-offer rogue-promo ${promo}${canPay ? '' : ' unaffordable'}" data-rogue-promo="${i}"${canPay ? '' : ' disabled'}>
-                          <span class="rogue-promo-glyph"><svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">${unitTokenGlyphSvg(promo, 24)}</svg></span>
-                          <span class="rogue-offer-name">${escapeHtml(label)}</span>
+                          <span class="rogue-promo-glyph rogue-offer-icon"><svg viewBox="-14 -14 28 28" width="32" height="32" aria-hidden="true">${unitTokenGlyphSvg(promo, 24)}</svg></span>
+                          <span class="rogue-offer-info">
+                            <span class="rogue-offer-name">${escapeHtml(label)}</span>
+                            <span class="rogue-offer-stats">${escapeHtml(blurb)}</span>
+                          </span>
                           <span class="rogue-offer-cost">${cost ? `${cost}g` : 'free'}</span>
-                          <span class="rogue-promo-tip">${escapeHtml(blurb)}</span>
                         </button>`;
                       })
                       .join('')
                   : `<p class="rogue-shop-empty">No promotions left.</p>`
               }
             </div>
-            ${
-              shop.promotions.length
-                ? `<p class="rogue-promo-detail">Hover a promotion</p>`
-                : ''
-            }
           </div>
         </div>`
       : '';
