@@ -5872,12 +5872,14 @@ function renderMapParams(): string {
         return l ? levelLabel(l) : 'Level';
       })()
     : 'Random map';
+  const homeBtn = `<button type="button" id="mobile-home" class="mobile-home-btn" aria-label="Home" title="Return to menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></button>`;
   const levelSelect = pl
     ? ''
-    : `<button type="button" id="open-levels">Levels</button>
+    : `${homeBtn}<button type="button" id="open-levels">Levels</button>
         <span class="map-hint">${escapeHtml(playing)} · ${modeHint}</span>`;
   if (pl) {
     return `<div class="map-params">
+        ${homeBtn}
         <button type="button" id="new-map">Restart level</button>
         ${hotseatBtn}
         <button type="button" id="edit-this-level">Edit level</button>
@@ -5915,7 +5917,7 @@ function renderMapParams(): string {
       </div>`;
   }
   return `<div class="map-params">
-        ${levelSelect}
+        ${homeBtn}
         <button type="button" id="new-map">Restart level</button>
         ${hotseatBtn}
         <button type="button" id="edit-this-level">Edit level</button>
@@ -10361,6 +10363,7 @@ function bindEvents() {
     if (activeLevelId) startMatch(false);
     else reset(true);
   });
+  app.querySelector('#mobile-home')?.addEventListener('click', () => showStart());
   app.querySelector<HTMLSelectElement>('#rogue-terrain')?.addEventListener('change', (e) => {
     setRogueTerrainId((e.target as HTMLSelectElement).value);
   });

@@ -956,6 +956,25 @@ button.primary:focus-visible {
   font-size: 0.75rem;
 }
 
+.mobile-home-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem;
+  flex-shrink: 0;
+  min-width: var(--touch);
+}
+
+.mobile-home-btn svg {
+  display: block;
+}
+
+@media (max-width: 450px) {
+  .mobile-home-btn {
+    display: inline-flex;
+  }
+}
+
 .map-params .map-hint {
   opacity: 0.7;
 }
@@ -3500,6 +3519,7 @@ button.primary:focus-visible {
 
 svg.board {
   max-width: 100%;
+  width: 100%;
   height: auto;
   user-select: none;
   display: block;
@@ -5949,6 +5969,31 @@ svg.board:has(.hl-tint.path) .hl-tint.plus {
   letter-spacing: 0.04em;
 }
 
+/* Mobile: compact end turn button */
+@media (max-width: 450px) {
+  .play-end-cluster {
+    right: 0.35rem;
+    margin-bottom: 0.3rem;
+  }
+  
+  .play-end-cluster .dock-slot {
+    min-width: unset;
+  }
+  
+  .play-end-cluster .dock-btn {
+    min-height: 2.2rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.7rem;
+    gap: 0.25rem;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+  }
+  
+  .play-end-cluster .dock-ico {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .piece-unit.hit,
   .piece-unit.dying {
@@ -6425,9 +6470,45 @@ svg.board:has(.hl-tint.path) .hl-tint.plus {
   }
 
   .toolbar h1 {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
     font-size: 0.95rem;
-    margin-bottom: 0.15rem;
+    margin-bottom: 0;
+  }
+  
+  /* Mobile: show Play game button in header, make it compact */
+  @media (max-width: 450px) {
+    .toolbar {
+      flex-wrap: nowrap;
+      align-items: center;
+    }
+    
+    .toolbar h1 {
+      flex: 1;
+      min-width: 0;
+      margin-bottom: 0;
+    }
+    
+    .toolbar h1 .app-name {
+      display: inline;
+    }
+    
+    .toolbar #go-start {
+      order: 10;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.75rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    
+    .toolbar .sfx-controls {
+      order: 9;
+      margin-left: auto;
+    }
+    
+    .toolbar .editor-nav {
+      flex: 1 1 100%;
+      order: 20;
+    }
   }
 
   .toolbar button {
@@ -7178,6 +7259,17 @@ svg.board .hex.rock {
 .sfx-volume {
   width: 5.5rem;
   accent-color: var(--sel);
+}
+
+/* Mobile: hide volume slider, keep mute button */
+@media (max-width: 450px) {
+  .sfx-volume {
+    display: none;
+  }
+  
+  .sfx-controls {
+    margin-left: 0;
+  }
 }
 
 .rogue-unlock-toasts {
