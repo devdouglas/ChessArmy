@@ -5947,9 +5947,10 @@ svg.board:has(.hl-tint.path) .hl-tint.plus {
   pointer-events: none;
 }
 
-/* Hide end turn button and action bar when overlays are shown */
+/* Hide end turn button, action bar, and sidebar when overlays are shown */
 .board-wrap:has(.end-overlay) .play-end-cluster,
-.board-wrap:has(.end-overlay) .play-dock {
+.board-wrap:has(.end-overlay) .play-dock,
+#app:has(.end-overlay) .sidebar {
   display: none;
 }
 
