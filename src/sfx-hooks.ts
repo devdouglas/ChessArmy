@@ -53,7 +53,11 @@ export function sfxAction(
     case 'reload': playSfx('reload'); break;
     case 'rotate': playSfx('unit_rotate'); break;
     case 'skip': playSfx('scout_skip'); break;
-    case 'build': playSfx(BUILD_SFX[action.structure ?? ''] ?? 'build_remove'); break;
+    case 'build': {
+      const specific = BUILD_SFX[action.structure ?? ''];
+      playSfx(specific && hasSfx(specific) ? specific : 'default_build');
+      break;
+    }
     default: break; // move / shoot: animateMoveAlong / animateShot play the unit's own sound
   }
 }

@@ -32,7 +32,59 @@ import { notifyPersist } from './persist-hook';
 const STORAGE_KEY = 'chessarmy-unit-stats-v2';
 /** Pre-AP rename. Still read so custom units / HP / hex armor are not wiped. */
 const LEGACY_STORAGE_KEY = 'chessarmy-unit-stats-v1';
+const DELETED_KEY = 'chessarmy-unit-deleted-v1';
 const MAX_UNITS = 48;
+
+/**
+ * Tombstones for deleted custom units (id → deleted-at ms). Unit ids are random and never
+ * reused, so a tombstone is permanent: no older roster (server, git copy, other tab, legacy
+ * key) can bring the unit back.
+ */
+const deletedUnits: Record<string, number> = readDeletedUnits();
+
+function readDeletedUnits(): Record<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DELETED_KEY) ?? '{}') as unknown;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out: Record<string, number> = {};
+    for (const [id, ts] of Object.entries(raw)) {
+      const n = Number(ts);
+      if (id && Number.isFinite(n) && n > 0) out[id] = n;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeDeletedUnits(): void {
+  try {
+    localStorage.setItem(DELETED_KEY, JSON.stringify(deletedUnits));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+export function listDeletedUnits(): Record<string, number> {
+  return { ...deletedUnits };
+}
+
+export function isUnitDeleted(id: string): boolean {
+  return (deletedUnits[id] ?? 0) > 0;
+}
+
+/** Merge tombstones from the server; drops any live unit they cover. */
+export function replaceDeletedUnits(map: Record<string, number>): void {
+  for (const [id, ts] of Object.entries(map)) {
+    deletedUnits[id] = Math.max(deletedUnits[id] ?? 0, Number(ts) || 0);
+  }
+  writeDeletedUnits();
+  for (const id of Object.keys(deletedUnits)) {
+    if (!isCustomUnitId(id) || !UNIT_TYPES.includes(id)) continue;
+    delete UNIT_STATS[id];
+    UNIT_TYPES.splice(UNIT_TYPES.indexOf(id), 1);
+  }
+}
 
 export type EditableStat = Exclude<
   keyof UnitStats,
@@ -365,7 +417,7 @@ function ingestRoster(raw: Partial<Record<string, Partial<UnitStats>>>): void {
   }
   for (const type of Object.keys(raw)) {
     if (UNIT_TYPES.length >= MAX_UNITS) break;
-    if (!isCustomUnitId(type)) continue;
+    if (!isCustomUnitId(type) || isUnitDeleted(type)) continue;
     registerCustom(type, sanitizeUnitStats(type, raw[type]));
   }
 }
@@ -391,7 +443,7 @@ function parseStoredRoster(
 }
 
 function customUnitCount(raw: Partial<Record<string, Partial<UnitStats>>>): number {
-  return Object.keys(raw).filter((id) => isCustomUnitId(id)).length;
+  return Object.keys(raw).filter((id) => isCustomUnitId(id) && !isUnitDeleted(id)).length;
 }
 
 /**
@@ -419,6 +471,8 @@ export function loadUnitStats(): void {
     ingestRoster(picked.raw);
     // Sanitize migrates actions/stamina → actionPointGain/actionPoints; persist v2.
     if (picked.fromLegacy) persistUnitStats();
+    // v2 is the truth from here on. A leftover v1 with more units would resurrect deleted ones.
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
     clearCustomUnits();
     writeStock(structuredClone(DEFAULT_UNIT_STATS));
@@ -578,6 +632,8 @@ export function deleteCopiedUnit(type: UnitType): boolean {
   delete UNIT_STATS[type];
   const i = UNIT_TYPES.indexOf(type);
   if (i >= 0) UNIT_TYPES.splice(i, 1);
+  deletedUnits[type] = Date.now();
+  writeDeletedUnits();
   persistUnitStats();
   return true;
 }

@@ -31,7 +31,13 @@ import {
   persistAiChecklist,
   sanitizeAiChecklist,
 } from './ai-config';
-import { applyRemoteUnitStats, persistUnitStats, unitStatsAreStock } from './units';
+import {
+  applyRemoteUnitStats,
+  listDeletedUnits,
+  persistUnitStats,
+  replaceDeletedUnits,
+  unitStatsAreStock,
+} from './units';
 
 export { mergeByUpdatedAt, mergeDeleted, pruneDeleted } from './store-merge';
 
@@ -46,6 +52,8 @@ export type ServerStore = {
   defaultFormationId: string | null;
   deletedLevels: Record<string, number>;
   deletedFormations: Record<string, number>;
+  /** Deleted custom units (id → ms). A tombstone beats any roster that still lists the unit. */
+  deletedUnits: Record<string, number>;
 };
 
 const API_URL = `${import.meta.env.BASE_URL}api.php`;
@@ -138,6 +146,7 @@ async function pullStore(): Promise<ServerStore | null> {
       defaultFormationId: data.defaultFormationId ?? null,
       deletedLevels: asDeletedMap(data.deletedLevels),
       deletedFormations: asDeletedMap(data.deletedFormations),
+      deletedUnits: asDeletedMap(data.deletedUnits),
     };
   } catch {
     return null;
@@ -168,14 +177,29 @@ function localStore(): ServerStore {
     defaultFormationId: getDefaultFormationId(),
     deletedLevels: listDeletedLevels(),
     deletedFormations: listDeletedFormations(),
+    deletedUnits: listDeletedUnits(),
   };
 }
 
 function rosterCustomCount(
   units: Partial<Record<string, Partial<UnitStats>>> | null | undefined,
+  deleted: Record<string, number> = {},
 ): number {
   if (!units || typeof units !== 'object') return 0;
-  return Object.keys(units).filter((id) => isCustomUnitId(id)).length;
+  return Object.keys(units).filter((id) => isCustomUnitId(id) && !(deleted[id] > 0)).length;
+}
+
+/** Roster without the units a tombstone covers. */
+function stripDeletedUnits(
+  units: Partial<Record<string, Partial<UnitStats>>> | null,
+  deleted: Record<string, number>,
+): Partial<Record<string, Partial<UnitStats>>> | null {
+  if (!units) return units;
+  const out: Partial<Record<string, Partial<UnitStats>>> = {};
+  for (const [id, stats] of Object.entries(units)) {
+    if (!(deleted[id] > 0)) out[id] = stats;
+  }
+  return out;
 }
 
 function unitsStamp(
@@ -215,9 +239,9 @@ export async function pushStore(): Promise<boolean> {
   const body = localStore();
   try {
     // Stock-only local must not overwrite a richer units.json on the server.
-    if (rosterCustomCount(body.units) === 0) {
+    if (rosterCustomCount(body.units, body.deletedUnits) === 0) {
       const remote = await pullStore();
-      if (remote && rosterCustomCount(remote.units) > 0) {
+      if (remote && rosterCustomCount(remote.units, mergeDeleted(body.deletedUnits, remote.deletedUnits)) > 0) {
         applyRemoteUnitStats(remote.units!);
         persistUnitStats();
         body.units = UNIT_STATS;
@@ -260,6 +284,7 @@ function queuePush(): void {
 
 function applyMerged(store: ServerStore): void {
   silencePersist(() => {
+    replaceDeletedUnits(store.deletedUnits);
     if (store.units) {
       applyRemoteUnitStats(store.units);
       persistUnitStats();
@@ -314,7 +339,11 @@ export async function syncFromServer(): Promise<{
     mergeDeleted(local.deletedFormations, remote.deletedFormations),
     [...local.formations, ...remote.formations],
   );
-  const mergedUnits = pickUnitsRoster(remote.units, local.units);
+  const deletedUnits = mergeDeleted(local.deletedUnits, remote.deletedUnits);
+  const mergedUnits = pickUnitsRoster(
+    stripDeletedUnits(remote.units, deletedUnits),
+    stripDeletedUnits(local.units, deletedUnits),
+  );
   const merged: ServerStore = {
     units: mergedUnits,
     aiChecklist: sanitizeAiChecklist(remote.aiChecklist ?? local.aiChecklist),
@@ -324,6 +353,7 @@ export async function syncFromServer(): Promise<{
     defaultFormationId: remote.defaultFormationId ?? local.defaultFormationId,
     deletedLevels,
     deletedFormations,
+    deletedUnits,
   };
 
   const checklistStamp = (c: ServerStore['aiChecklist']) =>
@@ -338,6 +368,7 @@ export async function syncFromServer(): Promise<{
     itemStamp(merged.formations) !== itemStamp(local.formations) ||
     deletedStamp(merged.deletedLevels) !== deletedStamp(local.deletedLevels) ||
     deletedStamp(merged.deletedFormations) !== deletedStamp(local.deletedFormations) ||
+    deletedStamp(merged.deletedUnits) !== deletedStamp(local.deletedUnits) ||
     checklistStamp(merged.aiChecklist) !== checklistStamp(local.aiChecklist);
 
   if (changed) applyMerged(merged);
@@ -348,6 +379,7 @@ export async function syncFromServer(): Promise<{
     itemStamp(merged.formations) !== itemStamp(remote.formations) ||
     deletedStamp(merged.deletedLevels) !== deletedStamp(remote.deletedLevels) ||
     deletedStamp(merged.deletedFormations) !== deletedStamp(remote.deletedFormations) ||
+    deletedStamp(merged.deletedUnits) !== deletedStamp(remote.deletedUnits) ||
     checklistStamp(merged.aiChecklist) !== checklistStamp(remote.aiChecklist);
   if (needsPush) {
     const ok = await pushStore();

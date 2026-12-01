@@ -15,6 +15,9 @@ $LEVELS_DIR = $DATA_DIR . '/levels';
 $UNITS_FILE = $DATA_DIR . '/units.json';
 $FORMS_FILE = $DATA_DIR . '/formations.json';
 $META_FILE = $DATA_DIR . '/meta.json';
+$ROGUE_CONFIG_FILE = $DATA_DIR . '/roguelite-config.json';
+$ROGUE_CONFIG_PREV_FILE = $DATA_DIR . '/roguelite-config.prev.json';
+$MAX_ROGUE_CONFIG_BYTES = 300000;
 $LOCK_FILE = $DATA_DIR . '/.lock';
 $MAX_BYTES = 2000000;
 $MAX_LEVELS = 80;
@@ -46,6 +49,7 @@ function empty_store(): array {
         'defaultFormationId' => null,
         'deletedLevels' => [],
         'deletedFormations' => [],
+        'deletedUnits' => [],
     ];
 }
 
@@ -121,7 +125,19 @@ function sanitize_store(array $data): array {
         'defaultFormationId' => $defaultForm,
         'deletedLevels' => sanitize_deleted($data['deletedLevels'] ?? null),
         'deletedFormations' => sanitize_deleted($data['deletedFormations'] ?? null),
+        'deletedUnits' => sanitize_deleted($data['deletedUnits'] ?? null),
     ];
+}
+
+/** Drop units a tombstone covers: no stale roster (git copy, old tab) can bring them back. */
+function strip_deleted_units(mixed $units, array $deleted): mixed {
+    if (!is_array($units)) {
+        return $units;
+    }
+    foreach ($deleted as $id => $_ts) {
+        unset($units[$id]);
+    }
+    return $units;
 }
 
 function sanitize_deleted(mixed $raw): array {
@@ -796,10 +812,15 @@ function merge_store(array $existing, array $incoming): array {
     );
     $deletedLevels = prune_deleted($deletedLevels, $levels);
     $deletedForms = prune_deleted($deletedForms, $formations);
+    $deletedUnits = merge_deleted(
+        $existing['deletedUnits'] ?? [],
+        $incoming['deletedUnits'] ?? [],
+    );
     $units = $incoming['units'] ?? null;
     if (!is_array($units)) {
         $units = $existing['units'] ?? null;
     }
+    $units = strip_deleted_units($units, $deletedUnits);
     $aiChecklist = $incoming['aiChecklist'] ?? null;
     if (!is_array($aiChecklist)) {
         $aiChecklist = $existing['aiChecklist'] ?? null;
@@ -823,6 +844,7 @@ function merge_store(array $existing, array $incoming): array {
             : null,
         'deletedLevels' => $deletedLevels,
         'deletedFormations' => $deletedForms,
+        'deletedUnits' => $deletedUnits,
     ];
 }
 
@@ -850,8 +872,9 @@ function assemble_split_store(): array {
     usort($levels, static function (array $a, array $b): int {
         return ((int) ($b['updatedAt'] ?? 0)) <=> ((int) ($a['updatedAt'] ?? 0));
     });
+    $deletedUnits = sanitize_deleted($meta['deletedUnits'] ?? null);
     return sanitize_store([
-        'units' => is_array($units) ? $units : null,
+        'units' => is_array($units) ? strip_deleted_units($units, $deletedUnits) : null,
         'aiChecklist' => $meta['aiChecklist'] ?? null,
         'levels' => $levels,
         'defaultLevelId' => $meta['defaultLevelId'] ?? null,
@@ -859,6 +882,7 @@ function assemble_split_store(): array {
         'defaultFormationId' => $meta['defaultFormationId'] ?? null,
         'deletedLevels' => $meta['deletedLevels'] ?? [],
         'deletedFormations' => $meta['deletedFormations'] ?? [],
+        'deletedUnits' => $deletedUnits,
     ]);
 }
 
@@ -877,6 +901,7 @@ function as_json_map(array $map): array|object {
 function store_for_json(array $store): array {
     $store['deletedLevels'] = as_json_map($store['deletedLevels'] ?? []);
     $store['deletedFormations'] = as_json_map($store['deletedFormations'] ?? []);
+    $store['deletedUnits'] = as_json_map($store['deletedUnits'] ?? []);
     return $store;
 }
 
@@ -928,6 +953,7 @@ function write_split_store(array $store): void {
         'defaultFormationId' => $store['defaultFormationId'],
         'deletedLevels' => as_json_map($store['deletedLevels']),
         'deletedFormations' => as_json_map($store['deletedFormations']),
+        'deletedUnits' => as_json_map($store['deletedUnits'] ?? []),
         'aiChecklist' => $store['aiChecklist'],
     ]);
 }
@@ -949,6 +975,58 @@ function with_store_lock(int $mode, callable $fn): mixed {
         flock($fp, LOCK_UN);
         fclose($fp);
     }
+}
+
+/*
+ * Roguelite admin config (roguelite.json shape). One file, overwritten on every POST.
+ * GET  ?roguelite=1 -> {ok, config} (config null until the first save)
+ * POST ?roguelite=1 -> replaces the file (previous copy kept as roguelite-config.prev.json);
+ *                       same X-Warchess-Key as the store.
+ */
+if (isset($_GET['roguelite'])) {
+    if ($method === 'GET') {
+        // Echo the stored bytes: re-encoding would turn empty {} maps into [].
+        $raw = is_file($ROGUE_CONFIG_FILE) ? file_get_contents($ROGUE_CONFIG_FILE) : false;
+        $ok = $raw !== false && is_array(json_decode($raw, true));
+        echo '{"ok":true,"config":' . ($ok ? $raw : 'null') . '}';
+        exit;
+    }
+    if ($method !== 'POST') {
+        fail(405, 'use GET or POST');
+    }
+    if ($SAVE_KEY !== '') {
+        $got = $_SERVER['HTTP_X_WARCHESS_KEY'] ?? '';
+        if (!hash_equals($SAVE_KEY, $got)) {
+            fail(403, 'bad key');
+        }
+    }
+    $raw = file_get_contents('php://input');
+    if ($raw === false || $raw === '' || strlen($raw) > $MAX_ROGUE_CONFIG_BYTES) {
+        fail(413, 'bad roguelite config size');
+    }
+    $config = json_decode($raw, true);
+    if (
+        !is_array($config)
+        || !isset($config['globals'], $config['units'], $config['promotions'], $config['regions'])
+        || !is_array($config['globals'])
+    ) {
+        fail(400, 'invalid roguelite config');
+    }
+    with_store_lock(LOCK_EX, static function () use ($raw, $ROGUE_CONFIG_FILE, $ROGUE_CONFIG_PREV_FILE) {
+        // One step of server-side history: the file being replaced.
+        if (is_file($ROGUE_CONFIG_FILE)) {
+            @copy($ROGUE_CONFIG_FILE, $ROGUE_CONFIG_PREV_FILE);
+        }
+        ensure_dir(dirname($ROGUE_CONFIG_FILE));
+        $tmp = $ROGUE_CONFIG_FILE . '.tmp';
+        if (file_put_contents($tmp, $raw) === false || !rename($tmp, $ROGUE_CONFIG_FILE)) {
+            @unlink($tmp);
+            fail(500, 'write failed');
+        }
+        @chmod($ROGUE_CONFIG_FILE, 0664);
+    });
+    echo json_encode(['ok' => true], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 if ($method === 'GET' && isset($_GET['audio'])) {
