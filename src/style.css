@@ -3579,6 +3579,7 @@ svg.board .hex {
 .end-overlay {
   position: absolute;
   inset: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3920,6 +3921,11 @@ svg.board .hex {
   .end-card.has-rogue-shop {
     padding: 1.5rem 1rem 1.2rem;
     max-width: 96%;
+  }
+  
+  .end-card {
+    max-height: 94vh;
+    overflow-y: auto;
   }
   
   .rogue-shop {
@@ -4346,6 +4352,7 @@ svg.board .hex {
   font: inherit;
   font-size: 0.85rem;
   font-weight: 600;
+  min-height: var(--touch);
 }
 
 .end-actions button:hover {
@@ -5933,6 +5940,11 @@ svg.board:has(.hl-tint.path) .hl-tint.plus {
   gap: 0.4rem;
   margin-bottom: 0.4rem;
   pointer-events: none;
+}
+
+/* Hide end turn button when overlays are shown */
+.board-wrap:has(.end-overlay) .play-end-cluster {
+  display: none;
 }
 
 .play-end-cluster .dock-slot {
