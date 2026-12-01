@@ -3918,13 +3918,18 @@ svg.board .hex {
 }
 
 @media (max-width: 450px) {
+  .end-overlay {
+    align-items: flex-start;
+    padding-top: 1rem;
+  }
+  
   .end-card.has-rogue-shop {
     padding: 1.5rem 1rem 1.2rem;
     max-width: 96%;
   }
   
   .end-card {
-    max-height: 94vh;
+    max-height: calc(100vh - 2rem);
     overflow-y: auto;
   }
   
