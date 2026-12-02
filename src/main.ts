@@ -5872,12 +5872,14 @@ function renderMapParams(): string {
         return l ? levelLabel(l) : 'Level';
       })()
     : 'Random map';
+  const homeBtn = `<button type="button" id="mobile-home" class="mobile-home-btn" aria-label="Home" title="Return to menu"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></button>`;
   const levelSelect = pl
     ? ''
-    : `<button type="button" id="open-levels">Levels</button>
+    : `${homeBtn}<button type="button" id="open-levels">Levels</button>
         <span class="map-hint">${escapeHtml(playing)} · ${modeHint}</span>`;
   if (pl) {
     return `<div class="map-params">
+        ${homeBtn}
         <button type="button" id="new-map">Restart level</button>
         ${hotseatBtn}
         <button type="button" id="edit-this-level">Edit level</button>
@@ -5915,7 +5917,7 @@ function renderMapParams(): string {
       </div>`;
   }
   return `<div class="map-params">
-        ${levelSelect}
+        ${homeBtn}
         <button type="button" id="new-map">Restart level</button>
         ${hotseatBtn}
         <button type="button" id="edit-this-level">Edit level</button>
@@ -6103,7 +6105,7 @@ function renderEndOverlay(): string {
       ? 'All flags captured.'
       : 'Flag captured.'
     : wiped
-      ? 'Enemy army destroyed.'
+      ? ''
       : 'Enemy general eliminated.';
   const loseHow = flags
     ? manyFlags
@@ -6137,7 +6139,7 @@ function renderEndOverlay(): string {
     lostForGood
       ? `${lostForGood} unit${lostForGood === 1 ? '' : 's'} lost forever. `
       : 'No permanent losses. '
-  }${starKinds().filter((k) => k === 'on').length} gold from stars. Buy recruits — leftover coin carries.`;
+  }${starKinds().filter((k) => k === 'on').length} gold from stars.`;
   const stock =
     rogueGoalWin
       ? `${goalBattles} battles cleared. Your army: ${living.map((t) => UNIT_STATS[t].name).join(', ') || 'none'}. ${rogueGoalNote ? `${rogueGoalNote} ` : ''}Continue for endless battles, or stop here.`
@@ -6203,7 +6205,7 @@ function renderEndOverlay(): string {
             ${
               shop.purchased.length
                 ? `<span class="rogue-shop-bought">Bought: ${escapeHtml(boughtNames)}</span>`
-                : `<span class="rogue-shop-hint">Pick any you can afford — leftover coin carries</span>`
+                : `<span class="rogue-shop-hint">Buy recruits</span>`
             }
           </div>
           <div class="rogue-unit-block">
@@ -6216,33 +6218,21 @@ function renderEndOverlay(): string {
                         const cost = rogueUnitCost(type);
                         const can = rogueRun!.gold >= cost;
                         return `<button type="button" class="rogue-offer rogue-unit${can ? '' : ' unaffordable'}" data-rogue-buy="${i}"${can ? '' : ' disabled'}>
-                          <svg class="side-icon" viewBox="-10 -10 20 20" width="36" height="36" aria-hidden="true">
+                          <svg class="side-icon rogue-offer-icon" viewBox="-10 -10 20 20" width="40" height="40" aria-hidden="true">
                             <circle cx="0" cy="0" r="9.5" fill="${pieceColor('red')}" stroke="${armorColor(s.armor)}" stroke-width="2" />
                             <g fill="${iconInk('red')}" color="${iconInk('red')}">${pieceIconSvg(type, 16)}</g>
                           </svg>
                           <span class="rogue-offer-name">${escapeHtml(s.name)}</span>
                           <span class="rogue-offer-cost">${cost}g</span>
-                          <span class="rogue-unit-tip">${escapeHtml(rogueUnitResume(type))}</span>
                         </button>`;
                       })
                       .join('')
                   : `<p class="rogue-shop-empty">Shelf empty — continue when ready.</p>`
               }
             </div>
-            ${
-              shop.offers.length
-                ? `<p class="rogue-unit-detail">Hover a recruit</p>`
-                : ''
-            }
           </div>
           <div class="rogue-shop-head rogue-promo-head">
-            <span class="rogue-shop-hint">${
-              shop.freePromoTaken
-                ? `Extra promotions — ${roguePromoGold()}g each, assign to a survivor`
-                : getRogueConfig().globals.firstPromoFree
-                  ? `Promotions — first free, extras ${roguePromoGold()}g; assign to a survivor (keeps until death)`
-                  : `Promotions — ${roguePromoGold()}g each, assign to a survivor (keeps until death)`
-            }</span>
+            <span class="rogue-shop-hint">Promote units from battle</span>
           </div>
           <div class="rogue-promo-block">
             <div class="rogue-shop-offers rogue-shop-promos">
@@ -6251,29 +6241,19 @@ function renderEndOverlay(): string {
                   ? shop.promotions
                       .map((promo, i) => {
                         const label = UNIT_TOKEN_LABEL[promo];
-                        const blurb = PROMOTION_TOKEN_BLURB[promo].replace(
-                          / Stacks as a V chevron\./,
-                          '',
-                        );
                         const cost = roguePromoCost(shop);
                         const canPay =
                           roguePromoCandidates(promo).length > 0 && rogueRun!.gold >= cost;
                         return `<button type="button" class="rogue-offer rogue-promo ${promo}${canPay ? '' : ' unaffordable'}" data-rogue-promo="${i}"${canPay ? '' : ' disabled'}>
-                          <span class="rogue-promo-glyph"><svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">${unitTokenGlyphSvg(promo, 24)}</svg></span>
+                          <span class="rogue-promo-glyph rogue-offer-icon"><svg viewBox="-14 -14 28 28" width="40" height="40" aria-hidden="true">${unitTokenGlyphSvg(promo, 24)}</svg></span>
                           <span class="rogue-offer-name">${escapeHtml(label)}</span>
                           <span class="rogue-offer-cost">${cost ? `${cost}g` : 'free'}</span>
-                          <span class="rogue-promo-tip">${escapeHtml(blurb)}</span>
                         </button>`;
                       })
                       .join('')
                   : `<p class="rogue-shop-empty">No promotions left.</p>`
               }
             </div>
-            ${
-              shop.promotions.length
-                ? `<p class="rogue-promo-detail">Hover a promotion</p>`
-                : ''
-            }
           </div>
         </div>`
       : '';
@@ -10366,6 +10346,7 @@ function bindEvents() {
     if (activeLevelId) startMatch(false);
     else reset(true);
   });
+  app.querySelector('#mobile-home')?.addEventListener('click', () => showStart());
   app.querySelector<HTMLSelectElement>('#rogue-terrain')?.addEventListener('change', (e) => {
     setRogueTerrainId((e.target as HTMLSelectElement).value);
   });
