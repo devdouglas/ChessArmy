@@ -4279,7 +4279,25 @@ svg.board .hex {
 
 @media (max-width: 450px) {
   .rogue-shop-offers {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+  
+  .rogue-offer {
+    padding: 0.45rem 0.25rem;
+    gap: 0.25rem;
+  }
+  
+  .rogue-offer-name {
+    font-size: 0.7rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  
+  .rogue-offer-cost {
+    font-size: 0.68rem;
   }
 }
 
