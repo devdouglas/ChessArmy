@@ -8,6 +8,9 @@ import {
   sanitizeAiStyles,
   sanitizeTokens,
   liftWallTerrain,
+  heightsFromTerrain,
+  terrainHeight,
+  MAX_TERRAIN_HEIGHT,
   type ArmyControl,
   type AiStyle,
   type Side,
@@ -70,6 +73,12 @@ export type SavedLevel = {
   hexRadius: number;
   /** terrain[row][col] */
   terrain: Terrain[][];
+  /**
+   * Walkable elevation[row][col] (0–3). Same values as `terrainHeight()`.
+   * Missing on old saves → derived from terrain. Explicit so Godot / tools
+   * need not hard-code the glyph→height table (and can diverge later).
+   */
+  height: number[][];
   /** Stamped armies. Missing = spawn stock on Play. Empty = no pieces. */
   armies?: ArmyStamp[];
   /** Per-color controller. Missing → red player, everyone else ai enemy. */
@@ -348,6 +357,32 @@ function sanitizeSort(raw: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** Clamp/fill height grid to cols×rows; missing or bad cells fall back to terrainHeight. */
+export function sanitizeHeights(
+  raw: unknown,
+  terrain: Terrain[][],
+  cols: number,
+  rows: number,
+): number[][] {
+  const derived = heightsFromTerrain(terrain);
+  if (!Array.isArray(raw) || raw.length === 0) return derived;
+  const out: number[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const src = Array.isArray(raw[r]) ? (raw[r] as unknown[]) : [];
+    const line: number[] = [];
+    for (let c = 0; c < cols; c++) {
+      const n = Math.floor(Number(src[c]));
+      if (Number.isFinite(n)) {
+        line.push(Math.max(0, Math.min(MAX_TERRAIN_HEIGHT, n)));
+      } else {
+        line.push(derived[r]?.[c] ?? terrainHeight(terrain[r]?.[c] ?? 'land'));
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+
 function nameOrder(a: SavedLevel, b: SavedLevel): number {
   return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 }
@@ -425,6 +460,12 @@ function normalizeLevels(levels: SavedLevel[]): SavedLevel[] {
         rows,
         hexRadius: sanitizeHexRadius((l as SavedLevel & { hexRadius?: unknown }).hexRadius),
         terrain: lifted.terrain,
+        height: sanitizeHeights(
+          (l as SavedLevel & { height?: unknown }).height,
+          lifted.terrain,
+          cols,
+          rows,
+        ),
         category: sanitizeCategory(l.category),
         period: sanitizePeriod(l.period),
         sort: sort ?? Number.NaN,
@@ -614,6 +655,8 @@ export function saveLevel(
       orientation,
       hexRadius: radius,
       terrain: lifted.terrain,
+      // Editor paints terrain glyphs; height follows so JSON stays self-describing.
+      height: heightsFromTerrain(lifted.terrain),
       armies: stamped,
       category: nextCat,
       period: nextPeriod,
@@ -649,6 +692,7 @@ export function saveLevel(
     orientation,
     hexRadius: radius,
     terrain: lifted.terrain,
+    height: heightsFromTerrain(lifted.terrain),
     armies: stamped,
     category: createdCat,
     period: createdPeriod,
@@ -747,4 +791,9 @@ export function setLevelsOverviewFilter(category: LevelCategory, period: Period)
 
 export function terrainFromLevel(level: SavedLevel): Terrain[][] {
   return cloneTerrain(level.terrain);
+}
+
+/** Prefer explicit height grid; fall back to terrain glyphs. */
+export function heightFromLevel(level: SavedLevel): number[][] {
+  return sanitizeHeights(level.height, level.terrain, level.cols, level.rows);
 }

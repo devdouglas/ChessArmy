@@ -711,8 +711,49 @@ function sanitize_level(mixed $level): ?array {
     }
     $out['tokens'] = $kept;
     $out['terrain'] = $grid;
+    $out['height'] = sanitize_heights($level['height'] ?? null, $grid, $cols, $rows);
     if (array_key_exists('armies', $level)) {
         $out['armies'] = sanitize_armies($level['armies'], $cols, $rows);
+    }
+    return $out;
+}
+
+/** Walkable elevation grid (0–3). Missing/bad cells fall back to terrain glyph heights. */
+function terrain_height_of(string $t): int {
+    if ($t === 'rock') {
+        return 3;
+    }
+    if ($t === 'plateau') {
+        return 2;
+    }
+    if ($t === 'high') {
+        return 1;
+    }
+    return 0;
+}
+
+function sanitize_heights(mixed $raw, array $terrain, int $cols, int $rows): array {
+    $out = [];
+    $has = is_array($raw);
+    for ($r = 0; $r < $rows; $r++) {
+        $src = ($has && isset($raw[$r]) && is_array($raw[$r])) ? $raw[$r] : [];
+        $line = [];
+        for ($c = 0; $c < $cols; $c++) {
+            $fallback = terrain_height_of(isset($terrain[$r][$c]) && is_string($terrain[$r][$c]) ? $terrain[$r][$c] : 'land');
+            if (!array_key_exists($c, $src) || !is_numeric($src[$c])) {
+                $line[] = $fallback;
+                continue;
+            }
+            $n = (int) $src[$c];
+            if ($n < 0) {
+                $n = 0;
+            }
+            if ($n > 3) {
+                $n = 3;
+            }
+            $line[] = $n;
+        }
+        $out[] = $line;
     }
     return $out;
 }

@@ -547,6 +547,7 @@ function goalCardHtml(goal: RogueGoalCfg, i: number, count: number): string {
         <label>Extra enemy units <input type="number" min="0" max="16" data-goal-field="enemyExtraUnits" value="${effects.enemyExtraUnits}" title="Added once, on top of the usual +1 per battle" /></label>
         <label>Shop size <input type="number" min="1" max="12" data-goal-field="shopSize" value="${effects.shopSize ?? ''}" placeholder="same" /></label>
         <label class="chk"><input type="checkbox" data-goal-flag="enemyPromosOn"${effects.enemyPromosOn ? ' checked' : ''} /> Enemy promotions active from next battle</label>
+        <label class="chk" title="Mounted unit with the highest value. It keeps any General already in the army."><input type="checkbox" data-goal-flag="cavalryGeneral"${effects.cavalryGeneral ? ' checked' : ''} /> Add General promotion to the highest cavalry unit from next battle</label>
       </fieldset>
     </div>
   </div>`;
@@ -606,6 +607,7 @@ function readGoals(root: ParentNode, prev: RogueGoalCfg[]): RogueGoalCfg[] {
       mapRadius: numOrNull(field('mapRadius')),
       enemyPromosOn: !!card.querySelector<HTMLInputElement>('[data-goal-flag="enemyPromosOn"]')?.checked,
       enemyExtraUnits: Number(field('enemyExtraUnits')) || 0,
+      cavalryGeneral: !!card.querySelector<HTMLInputElement>('[data-goal-flag="cavalryGeneral"]')?.checked,
       shopSize: numOrNull(field('shopSize')),
     };
     return goal;

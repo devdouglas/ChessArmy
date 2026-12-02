@@ -18,7 +18,7 @@
       "battle": 10,
       "title": "",
       "prize": { "gold": 0, "units": [], "promos": [], "blessings": [] },
-      "effects": { "mapRadius": null, "enemyPromosOn": false, "enemyExtraUnits": 0, "shopSize": null }
+      "effects": { "mapRadius": null, "enemyPromosOn": false, "enemyExtraUnits": 0, "cavalryGeneral": false, "shopSize": null }
     }
   ],
   "units": {

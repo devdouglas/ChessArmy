@@ -1120,6 +1120,14 @@ export function terrainHeight(t: Terrain): number {
   return 0;
 }
 
+/** Max walkable elevation stored in level JSON `height` grids. */
+export const MAX_TERRAIN_HEIGHT = 3;
+
+/** height[row][col] from terrain glyphs (same mapping as terrainHeight). */
+export function heightsFromTerrain(terrain: Terrain[][]): number[][] {
+  return terrain.map((line) => line.map((t) => terrainHeight(t)));
+}
+
 export function isElevatedTerrain(t: Terrain): boolean {
   return terrainHeight(t) > 0;
 }
