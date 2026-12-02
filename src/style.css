@@ -4061,24 +4061,24 @@ svg.board .hex {
 }
 
 .rogue-shop-offers {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.45rem;
 }
 
 .rogue-offer {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.55rem 0.65rem;
+  gap: 0.3rem;
+  padding: 0.55rem 0.35rem;
   background: #1c221e;
   border: 1px solid #4a554c;
   color: var(--ink);
   cursor: pointer;
   font: inherit;
   min-height: var(--touch);
-  text-align: left;
+  text-align: center;
 }
 
 .rogue-offer:hover:not(:disabled) {
@@ -4095,36 +4095,18 @@ svg.board .hex {
   flex-shrink: 0;
 }
 
-.rogue-offer-info {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  flex: 1;
-  min-width: 0;
-}
-
 .rogue-offer-name {
-  font-size: 0.85rem;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rogue-offer-stats {
-  font-size: 0.7rem;
-  color: var(--muted);
-  line-height: 1.3;
+  text-align: center;
 }
 
 .rogue-offer-cost {
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: #f0d060;
   letter-spacing: 0.03em;
-  flex-shrink: 0;
-  margin-left: auto;
 }
 
 .rogue-promo-head {
@@ -4135,8 +4117,8 @@ svg.board .hex {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.4rem;
+  height: 2.4rem;
   border-radius: 50%;
   background: #2a322c;
   border: 1px solid #5a5040;
@@ -4145,8 +4127,8 @@ svg.board .hex {
 
 .rogue-promo-glyph svg {
   display: block;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 2rem;
+  height: 2rem;
 }
 
 .rogue-offer.rogue-promo.range1 .rogue-promo-glyph {
@@ -4295,7 +4277,11 @@ svg.board .hex {
   overflow: visible;
 }
 
-/* Shop now uses column layout by default for mobile-friendly compact rows */
+@media (max-width: 450px) {
+  .rogue-shop-offers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 .end-card.random-setup {
   min-width: min(22rem, 92vw);
@@ -5988,10 +5974,11 @@ svg.board:has(.hl-tint.path) .hl-tint.plus {
   letter-spacing: 0.04em;
 }
 
-/* Mobile: compact end turn button */
+/* Mobile: compact end turn button, positioned to avoid overlap with map-params */
 @media (max-width: 450px) {
   .play-end-cluster {
     right: 0.35rem;
+    bottom: calc(100% + 3rem);
     margin-bottom: 0.3rem;
   }
   
