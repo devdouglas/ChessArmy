@@ -6105,7 +6105,7 @@ function renderEndOverlay(): string {
       ? 'All flags captured.'
       : 'Flag captured.'
     : wiped
-      ? 'Enemy army destroyed.'
+      ? ''
       : 'Enemy general eliminated.';
   const loseHow = flags
     ? manyFlags
@@ -6139,7 +6139,7 @@ function renderEndOverlay(): string {
     lostForGood
       ? `${lostForGood} unit${lostForGood === 1 ? '' : 's'} lost forever. `
       : 'No permanent losses. '
-  }${starKinds().filter((k) => k === 'on').length} gold from stars. Buy recruits — leftover coin carries.`;
+  }${starKinds().filter((k) => k === 'on').length} gold from stars.`;
   const stock =
     rogueGoalWin
       ? `${goalBattles} battles cleared. Your army: ${living.map((t) => UNIT_STATS[t].name).join(', ') || 'none'}. ${rogueGoalNote ? `${rogueGoalNote} ` : ''}Continue for endless battles, or stop here.`
@@ -6205,7 +6205,7 @@ function renderEndOverlay(): string {
             ${
               shop.purchased.length
                 ? `<span class="rogue-shop-bought">Bought: ${escapeHtml(boughtNames)}</span>`
-                : `<span class="rogue-shop-hint">Pick any you can afford — leftover coin carries</span>`
+                : `<span class="rogue-shop-hint">Buy recruits</span>`
             }
           </div>
           <div class="rogue-unit-block">
@@ -6232,13 +6232,7 @@ function renderEndOverlay(): string {
             </div>
           </div>
           <div class="rogue-shop-head rogue-promo-head">
-            <span class="rogue-shop-hint">${
-              shop.freePromoTaken
-                ? `Extra promotions — ${roguePromoGold()}g each, assign to a survivor`
-                : getRogueConfig().globals.firstPromoFree
-                  ? `Promotions — first free, extras ${roguePromoGold()}g; assign to a survivor (keeps until death)`
-                  : `Promotions — ${roguePromoGold()}g each, assign to a survivor (keeps until death)`
-            }</span>
+            <span class="rogue-shop-hint">Promote units from battle</span>
           </div>
           <div class="rogue-promo-block">
             <div class="rogue-shop-offers rogue-shop-promos">
