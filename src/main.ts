@@ -1107,7 +1107,6 @@ function regenScoutMap(): void {
 
 function startRogueRun(anthony = false) {
   if (anthony) {
-    if (!anthonyJourneyAvailable()) return;
     if (selectedPeriod !== ANTHONY_PERIOD) selectedPeriod = setSelectedPeriod(ANTHONY_PERIOD);
   }
   if (eraPlayLocked()) return;
@@ -7405,7 +7404,7 @@ function renderStartScreen(): string {
             <span class="start-opt-name">${eraLock}Roguelite</span>
             <span class="start-opt-meta">${rogueGateMeta(rogueMeta)}</span>
           </button>
-          <button type="button" class="start-opt" data-start="anthony"${eraIsWip(ANTHONY_PERIOD) && !isEraAdmin() ? ' disabled title="Under construction"' : anthonyJourneyAvailable() ? ` title="${anthonyTitle}"` : ' disabled title="Anthony or Fizzgig missing from the roster"'}>
+          <button type="button" class="start-opt" data-start="anthony"${eraIsWip(ANTHONY_PERIOD) && !isEraAdmin() ? ' disabled title="Under construction"' : ` title="${anthonyTitle}"`}>
             <span class="start-opt-name">${eraIsWip(ANTHONY_PERIOD) && !isEraAdmin() ? lockIconHtml() : ''}Anthony’s Journey</span>
             <span class="start-opt-meta">Legionaire Anthony + Fizzgig · Anthony dies, run ends</span>
           </button>
