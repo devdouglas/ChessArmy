@@ -6,7 +6,8 @@
 
 /**
  * General grants inspiration (passive). A General always inspires the friendly
- * units it touches — no action needed — and it propagates like the Inspire ability.
+ * units chained to it — no action needed — and it propagates like the Inspire ability.
+ * Once granted, inspiration sticks until that side’s next turn starts.
  * Default ON while this is being playtested.
  */
 export const EXPERIMENTAL_GENERAL_INSPIRES_DEFAULT = true;

@@ -1170,8 +1170,9 @@ export type Piece = {
   /** Inspire activated — a source until this side's next turn starts. */
   inspireUp?: boolean;
   /**
-   * Derived, never set by hand: chained (same-side adjacency) to an inspiration source
-   * other than itself. Rewritten from the board by `refreshInspiration` after every change.
+   * Sticky buff: set when chained (same-side adjacency) to an inspiration source
+   * other than itself. Kept until this side's next turn starts even if the chain breaks.
+   * Granted by `refreshInspiration`; cleared in `beginSideTurn`.
    */
   inspired?: boolean;
   /** Hostile newly entered this piece's Sight this activation. Hold-position AI advances. */
@@ -3000,12 +3001,14 @@ export function inspiredIdsOf(state: GameState): Set<string> {
   return out;
 }
 
-/** Recompute `inspired` on every piece from the current board. Idempotent. */
+/**
+ * Grant `inspired` to everyone currently chained to a source.
+ * Sticky — never clears here; expiry is `beginSideTurn` for that side.
+ */
 export function refreshInspiration(state: GameState): void {
   const ids = inspiredIdsOf(state);
   for (const p of state.pieces) {
     if (ids.has(p.id)) p.inspired = true;
-    else if (p.inspired !== undefined) p.inspired = undefined;
   }
 }
 
@@ -3614,11 +3617,13 @@ export function beginSideTurn(state: GameState, newRound = false, kickoff = fals
     if (p.side === state.turn) {
       p.shieldsUp = undefined;
       p.shieldsStruck = undefined;
-      // Inspire lasts 1 turn: it drops when its side starts again.
+      // Inspire source + sticky buff last 1 turn: drop when this side starts again.
       p.inspireUp = undefined;
+      p.inspired = undefined;
     }
   }
   maybeSucceedGeneral(state, state.turn);
+  // Re-grant to units still (or newly) chained to a living source this turn.
   refreshInspiration(state);
   if (state.winner) return;
   // Kickoff: pieces already spawn full (or exhausted at 0). Do not grant here.

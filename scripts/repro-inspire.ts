@@ -77,29 +77,34 @@ ok(meleeDamageOf(b) === baseMelee + 1, 'B reached by two sources still only +1 (
 t = board([{ id: 'A', col: 2, row: 4, inspireUp: true }]);
 ok(ids(t) === '', 'lone source gets nothing');
 
-// Loss on disconnect: B walks away
+// Sticky on disconnect: B walks away — chain empty, buffs keep until next turn
 t = board([
   { id: 'A', col: 2, row: 4, inspireUp: true },
   { id: 'B', col: 3, row: 4 },
   { id: 'C', col: 4, row: 4 },
 ]);
 ok(ids(t) === 'B,C', 'before move B,C inspired');
+ok(!!getPiece(t, 'B')!.inspired && !!getPiece(t, 'C')!.inspired, 'B,C sticky flags set');
 const dests = legalHighlights(t, 'B').filter((h) => h.kind === 'move').map((h) => h.hex);
 const far = dests.find((h) => { const tt = structuredClone(t); const bb = tt.pieces.find((p) => p.id === 'B')!; bb.col = h.col; bb.row = h.row; return inspiredIdsOf(tt).size === 0; });
 console.log('  B dests', JSON.stringify(dests), 'pick', JSON.stringify(far));
 const mv = applyAction(t, { kind: 'move', pieceId: 'B', to: far! });
 const bAfter = getPiece(mv, 'B')!;
+const cAfter = getPiece(mv, 'C')!;
 console.log('  B now at', bAfter.col, bAfter.row);
-ok(ids(mv) === '' && !bAfter.inspired, `after B leaves, chain breaks: nobody inspired (got ${ids(mv)})`);
-// Loss on death: middle link removed
+ok(ids(mv) === '', `after B leaves, live chain empty (got ${ids(mv)})`);
+ok(!!bAfter.inspired && !!cAfter.inspired, 'sticky: B and C stay inspired after chain breaks');
+// Sticky on death: middle link removed — C keeps buff
 t = board([
   { id: 'A', col: 2, row: 4, inspireUp: true },
   { id: 'B', col: 3, row: 4 },
   { id: 'C', col: 4, row: 4 },
 ]);
+ok(!!getPiece(t, 'C')!.inspired, 'C inspired before B dies');
 t.pieces = t.pieces.filter((p) => p.id !== 'B');
 refreshInspiration(t);
-ok(ids(t) === '', 'middle link dead → C loses inspiration');
+ok(ids(t) === '', 'middle link dead → live chain empty');
+ok(!!getPiece(t, 'C')!.inspired, 'sticky: C keeps inspiration after middle link dies');
 
 // 1-turn expiry
 s = board([
@@ -110,11 +115,10 @@ s = board([
 s = applyAction(s, { kind: 'inspire', pieceId: 'A' });
 let guard = 0;
 while (s.turn === 'red' && guard++ < 5) s = passTurn(s);
-ok(s.turn !== 'red' && ids(s) === 'B', `still inspired during enemy turn (turn=${s.turn}, ${ids(s)})`);
+ok(s.turn !== 'red' && ids(s) === 'B' && !!getPiece(s, 'B')!.inspired, `still inspired during enemy turn (turn=${s.turn}, ${ids(s)})`);
 guard = 0;
 while (s.turn !== 'red' && guard++ < 5) s = passTurn(s);
-refreshInspiration(s);
-ok(s.turn === 'red' && !getPiece(s, 'A')!.inspireUp && ids(s) === '', `expired at red's next turn (${ids(s)})`);
+ok(s.turn === 'red' && !getPiece(s, 'A')!.inspireUp && !getPiece(s, 'B')!.inspired && ids(s) === '', `expired at red's next turn (${ids(s)})`);
 ok(canInspire(s, 'A'), 'A can inspire again next turn');
 
 // Promotion token grants ability
@@ -133,6 +137,44 @@ const g = board([
   { id: 'Y', col: 1, row: 4, side: 'yellow' },
 ]);
 ok(ids(g) === 'B,C', `general passive inspires chain, not itself, not allies (got ${ids(g)})`);
+ok(!!getPiece(g, 'B')!.inspired && !!getPiece(g, 'C')!.inspired, 'general sticky flags set at grant');
+// Leave formation mid-turn — keep buff; join mid-turn — gain buff
+{
+  const destsG = legalHighlights(g, 'B').filter((h) => h.kind === 'move').map((h) => h.hex);
+  const leave = destsG.find((h) => {
+    const tt = structuredClone(g);
+    const bb = tt.pieces.find((p) => p.id === 'B')!;
+    bb.col = h.col; bb.row = h.row;
+    return !inspiredIdsOf(tt).has('B');
+  });
+  const left = applyAction(g, { kind: 'move', pieceId: 'B', to: leave! });
+  ok(!!getPiece(left, 'B')!.inspired, 'general: B leaving formation stays inspired');
+  ok(!!getPiece(left, 'C')!.inspired, 'general: C still inspired after B leaves');
+}
+{
+  let join = board([
+    { id: 'G', col: 2, row: 4, unitTokens: ['general'] },
+    { id: 'B', col: 3, row: 4 },
+    { id: 'D', col: 9, row: 4 },
+  ]);
+  ok(!getPiece(join, 'D')!.inspired, 'D far away not inspired yet');
+  // Step into the chain (adjacent to B), then out — sticky keeps the buff.
+  getPiece(join, 'D')!.col = 4;
+  getPiece(join, 'D')!.row = 4;
+  refreshInspiration(join);
+  ok(!!getPiece(join, 'D')!.inspired && ids(join).includes('D'), 'D moving into formation gains inspiration');
+  getPiece(join, 'D')!.col = 9;
+  getPiece(join, 'D')!.row = 4;
+  refreshInspiration(join);
+  ok(!!getPiece(join, 'D')!.inspired && !ids(join).includes('D'), 'D left formation but sticky inspired remains');
+  // Own next turn clears, then re-grants only to current chain
+  let guard2 = 0;
+  while (join.turn === 'red' && guard2++ < 5) join = passTurn(join);
+  guard2 = 0;
+  while (join.turn !== 'red' && guard2++ < 5) join = passTurn(join);
+  ok(join.turn === 'red' && !getPiece(join, 'D')!.inspired, 'D loses sticky inspiration at red next turn');
+  ok(!!getPiece(join, 'B')!.inspired, 'B still next to general re-inspired at turn start');
+}
 const g2 = board([
   { id: 'G', col: 2, row: 4, unitTokens: ['general'] },
   { id: 'B', col: 3, row: 4, inspireUp: true },

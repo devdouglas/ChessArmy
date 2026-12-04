@@ -65,7 +65,7 @@ export const ABILITY_BLURB: Record<AbilityId, string> = {
   berserk:
     'Melee every enemy on a non-red face. Same damage as this unit’s melee, armor applies, and negative armor adds. A red face is skipped.',
   inspire:
-    'Spend 1 action: until this side’s next turn, every friendly unit chained to this one (touching it, or touching a unit that is) is inspired: +1 melee attack and +1 armor, with a glow. Shooting is not boosted. Allies do not count. Never stacks. A unit loses it the moment it is no longer chained. The inspirer is not boosted itself unless another source shares its chain.',
+    'Spend 1 action: until this side’s next turn, every friendly unit chained to this one (touching it, or touching a unit that is) is inspired: +1 melee attack and +1 armor, with a glow. Shooting is not boosted. Allies do not count. Never stacks. Once given, inspiration sticks until this side’s next turn even if the chain breaks — joining the chain mid-turn still grants it. The inspirer is not boosted itself unless another source shares its chain.',
 };
 
 export function isAbilityId(raw: unknown): raw is AbilityId {
