@@ -75,7 +75,7 @@ Teams: **player** and **ai-ally** colours fight together against **ai-enemy**. D
 - Entering from land ends the activation. From water: **1 hex** per action, cannot shoot.
 - Turn start in water: **−1 AP** (not against the spend cap), or **2 HP** if you cannot pay. No AP grant in water.
 
-**Melee:** bump an occupied hex. A kill takes the spot; otherwise stop on the hex before. **0 melee** cannot bump. Melee damage floors at **1** even if armor would soak it.
+**Melee:** bump an occupied hex. A kill leaves you on the hex before (no step onto the corpse), same as a survivor. **0 melee** cannot bump. Melee damage floors at **1** even if armor would soak it.
 
 **Charge** (1+): damage every unit you walk through (armor applies, including negative). A living blocker stops you unless that hit would kill them (same as palisade). Empty dest beyond: pass through and damage survivors. Palisades: you do not pass unless the melee hit **breaks** them. Forest: walk through; **cannot charge through**.
 
@@ -135,7 +135,7 @@ Editor paints the whole grid. Click a placed unit to turn it one hex face (saved
 | **Board** | Message sign. First friendly walk pops the text; later walks do not. Click the hex to reread. Editor: click to set the message. |
 | **Do not touch** | AI will not walk this hex (standalone, or painted onto another token). |
 
-**Unit promotion — General:** stamp on a piece so it counts as a command piece (star). Unique, not a V chevron — **does not use** one of the 3 stackable promotion slots. **+1 HP**, **+1 AP max**, **+1** value. All generals on a side must fall to lose by command.
+**Unit promotion — General:** stamp on a piece so it counts as a command piece (star). Unique, not a V chevron — **does not use** one of the 3 stackable promotion slots. **+1 HP**, **+1 AP max**, **+1** value. Passively inspires the friendly chain (same as Inspire). All generals on a side must fall to lose by command.
 
 **Unit token — Hidden:** starts the match invisible to enemies (any hex). Same reveal rules as **Can hide**: moving, attacking, or taking a hit breaks it for the rest of the match. Owner still sees them. AI always camps while concealed — no walking until they can shoot/melee, or until they are provoked (hit → revealed). If a side's remaining pieces are all still hidden, they all break cover; an AI side then switches to **aggressive**. If every living piece on the board is hidden, everyone unhides.
 

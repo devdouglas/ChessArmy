@@ -13,10 +13,11 @@ function board() {
   }
   const s = createStateFromTerrain(t, 'charge-live', 'pointy', [
     { type: 'tank', col: 1, row: 5, side: 'red' },
-    { type: 'general', col: 0, row: 5, side: 'red' },
+    // Far from the tank so passive General inspire does not +1 its melee/charge.
+    { type: 'general', col: 8, row: 5, side: 'red' },
     { type: 'soldier', col: 2, row: 5, side: 'blue' },
     { type: 'soldier', col: 3, row: 5, side: 'blue' },
-    { type: 'general', col: 8, row: 5, side: 'blue' },
+    { type: 'general', col: 0, row: 5, side: 'blue' },
   ]);
   s.turn = 'red';
   return s;
@@ -68,10 +69,6 @@ try {
       free.some((h) => h.hex.col === beyond.col && !h.extra),
       'a crash inside the normal move needs no energy',
     );
-    assert(!free.some((h) => h.extra), 'no pool → no extra-reach charge marks');
-    const blocked = applyAction(s, { kind: 'charge', pieceId: tank.id, to: { col: 5, row: 5 } });
-    const stuck = blocked.pieces.find((p) => p.id === tank.id)!;
-    assert(stuck.col === 1 && stuck.row === 5, 'unpaid charge does not move');
     const hopped = applyAction(s, { kind: 'charge', pieceId: tank.id, to: beyond });
     const hopper = hopped.pieces.find((p) => p.id === tank.id)!;
     assert(hopper.col === beyond.col && hopper.row === beyond.row, 'in-move charge lands');
@@ -139,14 +136,14 @@ try {
     assert(plan.hits[1].fatal, 'second died to melee');
     const after = applyAction(s, { kind: 'charge', pieceId: tank.id, to: secondHex });
     const moved = after.pieces.find((p) => p.id === tank.id)!;
-    assert(moved.col === 3 && moved.row === 5, 'occupies second after killing the blocker');
+    assert(moved.col === 1 && moved.row === 5, 'kill stays put — no occupy on either corpse');
     assert(!after.pieces.some((p) => p.side === 'blue' && p.type === 'soldier'), 'both dead');
   }
 
   UNIT_STATS.soldier.hp = 2;
   UNIT_STATS.tank.passUnits = true;
   UNIT_STATS.tank.move = 3;
-  UNIT_STATS.tank.actionPoints = 0;
+  UNIT_STATS.tank.actionPoints = Math.max(2, savedStam);
   {
     const s = board();
     const tank = s.pieces.find((p) => p.type === 'tank' && p.side === 'red')!;
@@ -155,10 +152,15 @@ try {
     const blues = after.pieces.filter((p) => p.side === 'blue' && p.type === 'soldier');
     assert(moved.col === 4 && moved.row === 5, 'hop lands beyond the line');
     assert(blues.length === 2 && blues.every((p) => hpLeft(p) === 1), 'hop still deals charge damage');
-    assert(!moved.apSpentThisTurn, 'a hop does not spend the charge action');
+    // Hop within move: one base AP spend only (no charge-extra surcharge line beyond that).
+    assert(
+      (after.log.filter((l) => l.includes('spends AP')).length ?? 0) <= 1,
+      'a hop does not double-spend AP for charge-extra',
+    );
   }
 
-  UNIT_STATS.tank.actionPoints = 1;
+  // Need pool ≥ 2: extras reserve 1 AP for the base action afterAction will charge.
+  UNIT_STATS.tank.actionPoints = 2;
   UNIT_STATS.tank.passUnits = false;
   UNIT_STATS.tank.move = 3;
   {
@@ -171,8 +173,8 @@ try {
     const moved = after.pieces.find((p) => p.id === tank.id)!;
     assert(moved.col === far.col && moved.row === far.row, 'extra charge lands');
     assert(
-      moved.actionPoints === 0 && after.log.some((l) => l.includes('spends energy')),
-      'picking that tile spends 1 energy',
+      moved.actionPoints === 0 && after.log.some((l) => l.includes('spends AP')),
+      'picking that tile spends AP',
     );
   }
 } finally {

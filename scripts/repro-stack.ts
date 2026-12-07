@@ -57,7 +57,7 @@ const soldierHp = UNIT_STATS.soldier.hp;
   const after = applyAction(s, { kind: 'move', pieceId: rear.id, to: { col: 4, row: 5 } });
   const moved = after.pieces.find((p) => p.id === rear.id)!;
   assertNoStack(after, 'kill through friend');
-  assert(moved.col === 4 && moved.row === 5, `kill should take hex, got ${moved.col},${moved.row}`);
+  assert(moved.col === 2 && moved.row === 5, `kill stays put (friend pass never occupied), got ${moved.col},${moved.row}`);
   assert(!after.pieces.some((p) => p.side === 'red' && p.type === 'soldier'), 'soldier died');
 }
 
@@ -103,8 +103,8 @@ const soldierHp = UNIT_STATS.soldier.hp;
   const aa = after.pieces.find((p) => p.id === a.id)!;
   const bb = after.pieces.find((p) => p.id === b.id)!;
   assertNoStack(after, 'second melee after capture');
-  assert(aa.col === 4 && aa.row === 5, 'killer took the hex');
-  assert(bb.col === 5 && bb.row === 5, 'second stayed off occupied hex');
+  assert(aa.col === 3 && aa.row === 5, 'first killer stayed on approach');
+  assert(bb.col === 5 && bb.row === 5, 'second stayed off the corpse hex');
 }
 
 UNIT_STATS.soldier.hp = soldierHp;

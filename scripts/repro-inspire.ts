@@ -13,7 +13,6 @@ import {
   passTurn, getPiece, abilitiesOf, legalHighlights, type GameState, type Piece,
 } from '../src/engine';
 import { createInitialState } from '../src/map';
-import { setGeneralInspiresEnabled } from '../src/experimental';
 import { rollRoguePromotions } from '../src/roguelite';
 
 let fails = 0;
@@ -37,7 +36,6 @@ function board(pieces: Partial<Piece>[]): GameState {
 }
 const ids = (s: GameState) => [...inspiredIdsOf(s)].sort().join(',');
 
-setGeneralInspiresEnabled(false);
 // Chain along a row: A(src) - B - C, D far away, E ally adjacent to C, F enemy adjacent to B
 // Use offsets on same row: neighbours at col±1.
 let s = board([
@@ -128,8 +126,7 @@ let seen = false;
 for (let i = 0; i < 300 && !seen; i++) seen = rollRoguePromotions().includes('inspire' as any);
 ok(seen, 'roguelite shop rolls can offer inspire');
 
-// Experimental general passive
-setGeneralInspiresEnabled(true);
+// General passive inspire (stock)
 const g = board([
   { id: 'G', col: 2, row: 4, unitTokens: ['general'] },
   { id: 'B', col: 3, row: 4 },
@@ -180,8 +177,6 @@ const g2 = board([
   { id: 'B', col: 3, row: 4, inspireUp: true },
 ]);
 ok(ids(g2) === 'B,G', `general + active inspirer inspire each other (got ${ids(g2)})`);
-setGeneralInspiresEnabled(false);
-ok(ids(board([{ id: 'G', col: 2, row: 4, unitTokens: ['general'] }, { id: 'B', col: 3, row: 4 }])) === '', 'flag off → general does not inspire');
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

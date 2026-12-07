@@ -194,15 +194,6 @@ import {
   isRedFaceRay,
 } from './engine';
 import {
-  EXPERIMENTAL_RULES,
-  experimentalAreStock,
-  isExperimentalOn,
-  isExperimentalRuleId,
-  meleeNoOccupyKillEnabled,
-  resetExperimental,
-  setExperimental,
-} from './experimental';
-import {
   cubeToOffset,
   dirBetween,
   distance,
@@ -557,7 +548,6 @@ type Screen =
   | 'editor'
   | 'units'
   | 'ai'
-  | 'experimental'
   | 'roguelite'
   | 'unlocks'
   | 'campaign-map'
@@ -2725,17 +2715,6 @@ function enterAi() {
   render();
 }
 
-function enterExperimental() {
-  editorPainting = false;
-  editorPointerAbort?.abort();
-  briefingOpen = false;
-  screen = 'experimental';
-  clearSelection();
-  aiThinking = false;
-  animating = false;
-  render();
-}
-
 let rogueAdminDraft: RogueConfig | null = null;
 let rogueAdminDirty = false;
 let rogueRunCompletionRecorded = false;
@@ -4390,27 +4369,9 @@ async function playAnimatedAction(action: Action): Promise<void> {
       flashed.add(hit.id);
       await flashDamaged([flashHit(hit)]);
     };
-    // Kill that takes the hex: bump (melee anim) → death → then step on.
-    // Survivors already bump via stop≠dest; kills used to walk straight onto the corpse.
-    const destVictim = pieceAt(state, action.to);
-    const occupyKill =
-      !!destVictim &&
-      destVictim.id !== piece.id &&
-      eq(plan.stop, action.to) &&
-      plan.hits.some((h) => h.id === destVictim.id && h.fatal);
+    // Melee kill / survivor: bump via stop≠dest (kill no longer occupies).
     if (g) {
-      if (occupyKill) {
-        const approach =
-          path.length >= 2 ? path[path.length - 2]! : { col: piece.col, row: piece.row };
-        await animateMoveAlong(g, piece, path, approach, action.to, beforeStep);
-        const killHits = plan.hits.filter((h) => h.id === destVictim.id && !flashed.has(h.id));
-        for (const h of killHits) flashed.add(h.id);
-        if (killHits.length) await flashDamaged(killHits.map(flashHit));
-        const stepper: Piece = { ...piece, col: approach.col, row: approach.row };
-        await animateMoveAlong(g, stepper, [action.to], action.to, action.to);
-      } else {
-        await animateMoveAlong(g, piece, path, plan.stop, action.to, beforeStep);
-      }
+      await animateMoveAlong(g, piece, path, plan.stop, action.to, beforeStep);
     } else await wait(MOVE_MS);
     const rest = plan.hits.filter((h) => !flashed.has(h.id));
     if (rest.length) await flashDamaged(rest.map(flashHit));
@@ -5660,9 +5621,7 @@ function renderActionBar(): string {
     pieceAt(state, pendingHex!) &&
     pieceAt(state, pendingHex!)!.side !== piece.side
   ) {
-    hint = meleeNoOccupyKillEnabled()
-      ? `Melee — ${meleeDamageOf(piece)} dmg (min 1); kill stays put`
-      : `Melee — ${meleeDamageOf(piece)} dmg (min 1); kill takes the hex`;
+    hint = `Melee — ${meleeDamageOf(piece)} dmg (min 1); kill stays put`;
   } else if (state.downhillMove && state.scoutPieceId === piece.id) {
     hint = 'Downhill — free move, or another action to skip it';
   } else if (
@@ -7183,7 +7142,6 @@ function inEditorSection(): boolean {
     screen === 'editor' ||
     screen === 'units' ||
     screen === 'ai' ||
-    screen === 'experimental' ||
     screen === 'roguelite' ||
     screen === 'unlocks'
   );
@@ -7468,7 +7426,6 @@ function renderStartScreen(): string {
           <button type="button" class="start-reset" data-start="terrain">Terrain presets</button>
           <button type="button" class="start-reset" data-start="rogueconfig">Roguelite settings</button>
           <button type="button" class="start-reset" data-start="unlocks">Unlocks</button>
-          <button type="button" class="start-reset" data-start="experimental">Experimental features</button>
           <button type="button" class="start-reset" data-start="sound" title="Open the There Will Be Legions sound studio (http://127.0.0.1:5198) in a new tab">Sound</button>
           <button type="button" id="reset-progress" class="start-reset">Reset progress</button>
         </div>
@@ -7522,7 +7479,6 @@ function bindToolbarEvents() {
       else if (kind === 'terrain') enterTerrainPresets();
       else if (kind === 'rogueconfig') enterRogueConfig();
       else if (kind === 'unlocks') enterRogueUnlocks();
-      else if (kind === 'experimental') enterExperimental();
       // Sound studio: ~/htdocs/ChessArmy-tools/legions-studio, port 5198.
       else if (kind === 'sound') window.open('http://127.0.0.1:5198/', '_blank', 'noopener');
     });
@@ -9082,7 +9038,7 @@ function renderUnitEditor(): string {
           <dd><strong>Hide</strong> (ability) invisible to enemies while on forest / long grass / house / temple. The Hide dock toggle shows only hideable dests. Breaks after the unit attacks or is hit, or moves over an open hex. A move that only crosses cover (forest / long grass) stays hidden, and the opponent does not see the step. Stepping onto cover again hides them. Owner still sees them. The hidden and exhausted icons follow the live status and leave when it ends</dd>
           <dd><strong>Category</strong> Modern / Ancient / Futuristic — filter above. Stock Ancient: Archer, Javelin, Horse archer, Light cavalry, Chariot archer, Cohort, Hoplite, Elephant, Barbarian, Peasant, Builder, Dude, Wolf, Catapult, Ballista. Stock Modern: Soldier, Scout, Bazooka, Sniper, Tank, General, Tower, Dummy. Stock Futuristic: Fighter, Gunship, Bomber, Frigate, Cruiser, Dreadnought</dd>
           <dd><strong>Kit</strong> icon + pathing through pieces / infantry. Does not reset numbers. Water and climb are per-unit, not kit. Tower, Javelin, Horse archer, Dude, Wolf and the spaceship kits are glyph only</dd>
-          <dd><strong>Abilities</strong> granted independently of kit. Hide / Javelin / Charge / Lunge / Build / Shields up / Bash / Berserk / Inspire replace the Special dock slot (a unit can have several). Build picks Trap, Palisade, Bridge, or Remove, then an adjacent hex. Shields up, Bash, Berserk, and Inspire fire when you press the button. Inspire (1 action, 1 turn) gives +1 melee attack / +1 armor to every same-side unit chained to the inspirer (not the inspirer itself unless a second source is in the chain); no stacking; once given it sticks until this side’s next turn even if the unit leaves the chain (joining mid-turn still grants it). Experimental: Generals inspire passively the same way (Experimental features screen; off = only the Inspire ability). Lunge is also a promotion (grants the ability to zero-melee kits; thrust only along non-red melee faces). Inspire is also a promotion (grants the ability). Scout places the unit hidden at battle start (+2 map regenerates each in roguelite). Wealthy pays +1g after a win. Command is the General promotion, not an ability</dd>
+          <dd><strong>Abilities</strong> granted independently of kit. Hide / Javelin / Charge / Lunge / Build / Shields up / Bash / Berserk / Inspire replace the Special dock slot (a unit can have several). Build picks Trap, Palisade, Bridge, or Remove, then an adjacent hex. Shields up, Bash, Berserk, and Inspire fire when you press the button. Inspire (1 action, 1 turn) gives +1 melee attack / +1 armor to every same-side unit chained to the inspirer (not the inspirer itself unless a second source is in the chain); no stacking; once given it sticks until this side’s next turn even if the unit leaves the chain (joining mid-turn still grants it). Generals inspire passively the same way. Lunge is also a promotion (grants the ability to zero-melee kits; thrust only along non-red melee faces). Inspire is also a promotion (grants the ability). Scout places the unit hidden at battle start (+2 map regenerates each in roguelite). Wealthy pays +1g after a win. Command is the General promotion, not an ability</dd>
           <dd><strong>Copy</strong> duplicates a unit (same kit / icon / rules). Rename, recategorize, or switch kit. Delete only copies.</dd>
           <dt>Move</dt>
           <dd><strong>Range</strong> hexes in a straight line per action. Standing on a hill, plateau, or mountain does not add steps</dd>
@@ -9090,7 +9046,7 @@ function renderUnitEditor(): string {
           <dd><strong>AP max</strong> pool. Spend 1 to climb, to stay in water at the start of your turn, or for an extra straight-line action within Max AP spent / turn — still inside the move cap. Unused steps of an action are lost</dd>
           <dd><strong>Move to water</strong> stop on water hexes (that move ends momentum). Can't step in with 0 AP and 2 HP or less. From water: 1 hex per action, cannot shoot. Start of turn in water: 1 AP penalty (not an action), or 2 HP if you can't pay — leftover spendable AP can still buy an extra 1-hex</dd>
           <dd><strong>Climb level</strong> max height: 0 land, Hill lvl.1, Plateau lvl.2, Mountain lvl.3. Step ±1 only</dd>
-          <dd><strong>Melee dmg</strong> bump an occupied hex; a kill takes the spot (Experimental: Melee attack does not move to hex of killed unit keeps you on the hex before), else stop on the hex before. 0 = cannot melee</dd>
+          <dd><strong>Melee dmg</strong> bump an occupied hex; a kill leaves you on the hex before (no step onto the corpse), same as a survivor. 0 = cannot melee</dd>
           <dd><strong>Charge</strong> damage of the Charge special (ability required). 0 still hits for 1 if they have the ability. Hover charge dests when the dock toggle is on. No charge icon on the piece in play. Hopping over a unit still deals charge damage. Walk-to orders still work when Charge is off. A crash inside the normal move spends nothing and shows no AP mark. A destination past that move shows the normal AP bolt and spends 1 when you pick it. With no spendable AP left, that tile shows the crossed bolt instead. Same as palisade: a living blocker stops you unless that hit kills them, or you land empty beyond. Forest: charge cannot pass through</dd>
           <dt>Shoot</dt>
           <dd><strong>Range</strong> fire distance. 0 = cannot shoot (hides the rest). Shooter on hill +1, plateau +2, mountain +3. A high target costs that much extra range</dd>
@@ -9170,64 +9126,6 @@ function renderAiChecklist(): string {
         <p class="muted">Sections are pickAiAction order. Unchecked rules are skipped — the AI falls through to whatever is still on. Per-army style is stored on the level.</p>
       </details>
     </div>`;
-}
-
-function renderExperimental(): string {
-  const rows = EXPERIMENTAL_RULES.map(
-    (rule) => `<li>
-      <label class="exp-rule">
-        <input type="checkbox" data-exp-rule="${rule.id}"${
-          isExperimentalOn(rule.id) ? ' checked' : ''
-        } />
-        <span class="exp-rule-copy">
-          <span class="ai-rule-name">${escapeHtml(rule.label)}</span>
-          <span class="ai-rule-blurb">${escapeHtml(rule.blurb)}</span>
-        </span>
-      </label>
-    </li>`,
-  ).join('');
-  return `
-    <div class="ai-editor exp-editor">
-      <div class="ai-editor-head">
-        <h2>Experimental features</h2>
-        <p class="editor-label" id="exp-status">${
-          experimentalAreStock() ? 'Stock rules' : 'Custom rules · saved in this browser'
-        }</p>
-      </div>
-      <p class="muted ai-editor-lead">Gameplay rules still in playtest. Stock = the defaults. Saved in this browser. Takes effect on the next move.</p>
-      <ul class="exp-rules">${rows}</ul>
-      <div class="editor-save">
-        <button type="button" id="exp-reset" class="ghost">Reset to stock</button>
-      </div>
-    </div>`;
-}
-
-function syncExpStatus() {
-  const status = app.querySelector('#exp-status');
-  if (status) {
-    status.textContent = experimentalAreStock()
-      ? 'Stock rules'
-      : 'Custom rules · saved in this browser';
-  }
-}
-
-function bindExperimentalEvents() {
-  app.querySelectorAll<HTMLInputElement>('input[data-exp-rule]').forEach((el) => {
-    el.addEventListener('change', () => {
-      const id = el.dataset.expRule;
-      if (!isExperimentalRuleId(id)) return;
-      setExperimental(id, el.checked);
-      syncExpStatus();
-    });
-  });
-  app.querySelector('#exp-reset')?.addEventListener('click', () => {
-    if (!experimentalAreStock() && !confirm('Reset experimental features to stock?')) {
-      return;
-    }
-    resetExperimental();
-    render();
-  });
-  syncExpStatus();
 }
 
 function syncAiStatus() {
@@ -10419,10 +10317,6 @@ function bindEvents() {
     bindAiChecklistEvents();
     return;
   }
-  if (screen === 'experimental') {
-    bindExperimentalEvents();
-    return;
-  }
   if (screen === 'roguelite') {
     bindRogueConfigEvents();
     return;
@@ -10639,7 +10533,6 @@ function render() {
     screen === 'levels' ||
       screen === 'units' ||
       screen === 'ai' ||
-      screen === 'experimental' ||
       screen === 'roguelite' ||
       screen === 'unlocks' ||
       screen === 'editor',
@@ -10687,17 +10580,6 @@ function render() {
       <div class="board-wrap start-wrap levels-wrap unit-editor-wrap">
         ${renderToolbar()}
         ${renderAiChecklist()}
-      </div>
-    `;
-    bindEvents();
-    return;
-  }
-
-  if (screen === 'experimental') {
-    app.innerHTML = `
-      <div class="board-wrap start-wrap levels-wrap unit-editor-wrap">
-        ${renderToolbar()}
-        ${renderExperimental()}
       </div>
     `;
     bindEvents();

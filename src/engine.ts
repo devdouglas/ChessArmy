@@ -33,7 +33,6 @@ import {
 } from './roster';
 import type { AbilityId, BuildStructure } from './abilities';
 import { isBuildStructure } from './abilities';
-import { generalInspiresEnabled, meleeNoOccupyKillEnabled } from './experimental';
 import { BLESSING_LABEL, pickIndex, type BlessingType } from './blessings';
 export {
   ABILITY_BLURB,
@@ -337,7 +336,7 @@ export const UNIT_TOKEN_LABEL: Record<UnitTokenType, string> = {
 /** Editor / inspect blurbs when a promotion brush is selected. */
 export const PROMOTION_TOKEN_BLURB: Record<PromotionTokenType, string> = {
   general:
-    'Command piece. HP +1, AP max +1, value +1. Immune to rout. Does not use a promotion slot. When command-kill is on, losing every General ends the army.',
+    'Command piece. HP +1, AP max +1, value +1. Immune to rout. Passively inspires the friendly chain (same as Inspire). Does not use a promotion slot. When command-kill is on, losing every General ends the army.',
   range1: '+1 shoot range (shooters only). Stacks as a V chevron.',
   rangeDmg1:
     '+1 shoot damage (shooters only; Attack +1 and Inspire do not add to shooting). Stacks as a V chevron.',
@@ -2164,8 +2163,7 @@ function destLandsBeyond(state: GameState, piece: Piece, dest: Hex): boolean {
 
 /**
  * Where a move actually ends: occupying an enemy hex is melee.
- * A kill takes the hex (unless experimental melee-no-occupy-kill); a melee survivor
- * leaves the attacker on the hex before.
+ * A kill does not take the hex — attacker stays on the hex before (same as a survivor).
  * Charge (charge > 0) hits every mid-path enemy. Same gate as palisade: you only
  * continue to a unit behind if this hit would destroy the blocker (click the 2nd,
  * the 1st still eats the charge). Empty dest beyond: pass through the line and
@@ -2283,18 +2281,14 @@ export function previewMove(
       continue;
     }
     const died = strike(occ, prev, isDest ? melee : charge);
-    const takeKillHex = died && !meleeNoOccupyKillEnabled();
     if (charging) {
-      if (takeKillHex) stop = h;
+      // Kill mid-path does not occupy; only empty / broken wood updates stop later.
       prev = h;
       if (!died && !landsBeyond) break;
       continue;
     }
     if (!died) break;
-    if (takeKillHex) {
-      stop = h;
-      prev = h;
-    }
+    // Melee kill: stay on the hex before — bump only, no step onto the corpse.
   }
 
   return { stop, hits, palisadeHits, facing, converts, hazardHexes, walkerDead };
@@ -2961,11 +2955,11 @@ export function canInspire(state: GameState, pieceId: string): boolean {
   return !!piece && !piece.inspireUp;
 }
 
-/** Inspire ability active, or a General while the experimental passive is on. */
+/** Inspire ability active, or a General (passive). */
 export function isInspirationSource(piece: Piece): boolean {
   if (!isSide(piece.side)) return false;
   if (piece.inspireUp) return true;
-  return generalInspiresEnabled() && hasUnitToken(piece, 'general');
+  return hasUnitToken(piece, 'general');
 }
 
 /**
