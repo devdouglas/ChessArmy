@@ -33,7 +33,7 @@ import {
 } from './roster';
 import type { AbilityId, BuildStructure } from './abilities';
 import { isBuildStructure } from './abilities';
-import { generalInspiresEnabled } from './experimental';
+import { generalInspiresEnabled, meleeNoOccupyKillEnabled } from './experimental';
 import { BLESSING_LABEL, pickIndex, type BlessingType } from './blessings';
 export {
   ABILITY_BLURB,
@@ -2164,7 +2164,8 @@ function destLandsBeyond(state: GameState, piece: Piece, dest: Hex): boolean {
 
 /**
  * Where a move actually ends: occupying an enemy hex is melee.
- * A kill takes the hex; a melee survivor leaves the attacker on the hex before.
+ * A kill takes the hex (unless experimental melee-no-occupy-kill); a melee survivor
+ * leaves the attacker on the hex before.
  * Charge (charge > 0) hits every mid-path enemy. Same gate as palisade: you only
  * continue to a unit behind if this hit would destroy the blocker (click the 2nd,
  * the 1st still eats the charge). Empty dest beyond: pass through the line and
@@ -2282,15 +2283,18 @@ export function previewMove(
       continue;
     }
     const died = strike(occ, prev, isDest ? melee : charge);
+    const takeKillHex = died && !meleeNoOccupyKillEnabled();
     if (charging) {
-      if (died) stop = h;
+      if (takeKillHex) stop = h;
       prev = h;
       if (!died && !landsBeyond) break;
       continue;
     }
     if (!died) break;
-    stop = h;
-    prev = h;
+    if (takeKillHex) {
+      stop = h;
+      prev = h;
+    }
   }
 
   return { stop, hits, palisadeHits, facing, converts, hazardHexes, walkerDead };

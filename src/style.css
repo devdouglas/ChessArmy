@@ -7477,3 +7477,47 @@ svg.board .hex.rock {
 .rogue-goal-warn {
   color: #e0a040;
 }
+
+.exp-rules {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.exp-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.exp-rule:hover {
+  border-color: var(--muted);
+}
+
+.exp-rule:has(input:checked) {
+  border-color: color-mix(in srgb, var(--sel) 55%, var(--line));
+}
+
+.exp-rule input[type='checkbox'] {
+  flex: 0 0 auto;
+  margin: 0.2rem 0 0;
+  accent-color: var(--sel);
+  width: 1.15rem;
+  height: 1.15rem;
+  cursor: pointer;
+}
+
+.exp-rule-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
