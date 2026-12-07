@@ -150,6 +150,49 @@
             "land"
         ]
     ],
+    "category": "tutorial",
+    "period": "ancient",
+    "unitsPerTurn": 10,
+    "maxTurns": 18,
+    "teaserText": "Just keep swimming. Playing with mutiple units",
+    "startText": "[angry drunk]\"Soldiers must learn to do several things at once,\" he said. [angry drunk laughing]\"Especially when someone is trying to kill them.\"\n\nAnthony was ordered across the water, managing his equipment while keeping enough breath in his lungs to remain alive.",
+    "winText": "His instructor grunted approvingly. It was not a warm expression of pride, but in the Roman army [loving]a grunt was practically a love poem.",
+    "loseText": "The river has claimed better men, though admittedly not many of them were carrying quite so much equipment. Coordinate your actions, watch your energy and rest before your lungs begin to negotiate directly with the gods.",
+    "startAudio": "No Rest for the Recruit-intro-mw3v8xwu.mp3",
+    "winAudio": "No Rest for the Recruit-win-mw3v80it.mp3",
+    "loseAudio": "",
+    "star2": {
+        "metric": "casualties",
+        "op": "eq",
+        "value": 0
+    },
+    "star3": {
+        "metric": "unitsLost",
+        "op": "eq",
+        "value": 0
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-enemy",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "aggressive",
+        "yellow": "aggressive",
+        "purple": "aggressive"
+    },
+    "tokens": [
+        {
+            "type": "board",
+            "col": 5,
+            "row": 9,
+            "text": "Sometimes you will need multiple units to get the job done. You will need to play all units to finish your turn or click 'end turn'. \nTip: Ending a turn without playing a unit counts as a 'rest' action for that unit."
+        }
+    ],
+    "sort": 6,
+    "updatedAt": 1793904195390,
     "height": [
         [
             0,
@@ -295,49 +338,6 @@
             0
         ]
     ],
-    "category": "tutorial",
-    "period": "ancient",
-    "unitsPerTurn": 10,
-    "maxTurns": 18,
-    "teaserText": "Just keep swimming. Playing with mutiple units",
-    "startText": "[angry drunk]\"Soldiers must learn to do several things at once,\" he said. [angry drunk laughing]\"Especially when someone is trying to kill them.\"\n\nAnthony was ordered across the water, managing his equipment while keeping enough breath in his lungs to remain alive.",
-    "winText": "His instructor grunted approvingly. It was not a warm expression of pride, but in the Roman army [loving]a grunt was practically a love poem.",
-    "loseText": "The river has claimed better men, though admittedly not many of them were carrying quite so much equipment. Coordinate your actions, watch your energy and rest before your lungs begin to negotiate directly with the gods.",
-    "startAudio": "No Rest for the Recruit-intro-mw3v8xwu.mp3",
-    "winAudio": "No Rest for the Recruit-win-mw3v80it.mp3",
-    "loseAudio": "",
-    "star2": {
-        "metric": "casualties",
-        "op": "eq",
-        "value": 0
-    },
-    "star3": {
-        "metric": "unitsLost",
-        "op": "eq",
-        "value": 0
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-enemy",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "aggressive",
-        "yellow": "aggressive",
-        "purple": "aggressive"
-    },
-    "tokens": [
-        {
-            "type": "board",
-            "col": 5,
-            "row": 9,
-            "text": "Sometimes you will need multiple units to get the job done. You will need to play all units to finish your turn or click 'end turn'. \nTip: Ending a turn without playing a unit counts as a 'rest' action for that unit."
-        }
-    ],
-    "sort": 6,
-    "updatedAt": 1793904195390,
     "armies": [
         {
             "type": "u-mvgpbg68f593",

@@ -150,6 +150,68 @@
             "land"
         ]
     ],
+    "category": "skirmish",
+    "period": "futuristic",
+    "unitsPerTurn": 5,
+    "maxTurns": 0,
+    "teaserText": "",
+    "startText": "",
+    "winText": "",
+    "loseText": "",
+    "startAudio": "",
+    "winAudio": "",
+    "loseAudio": "",
+    "star2": {
+        "metric": "turns",
+        "op": "lt",
+        "value": 6
+    },
+    "star3": {
+        "metric": "casualties",
+        "op": "eq",
+        "value": 0
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-enemy",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "aggressive",
+        "yellow": "aggressive",
+        "purple": "aggressive"
+    },
+    "tokens": [
+        {
+            "type": "wall",
+            "col": 4,
+            "row": 0
+        },
+        {
+            "type": "wall",
+            "col": 5,
+            "row": 0
+        },
+        {
+            "type": "wall",
+            "col": 6,
+            "row": 0
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 1
+        },
+        {
+            "type": "palisade",
+            "col": 5,
+            "row": 1
+        }
+    ],
+    "sort": 0,
+    "updatedAt": 1792738765958,
     "height": [
         [
             0,
@@ -295,68 +357,6 @@
             0
         ]
     ],
-    "category": "skirmish",
-    "period": "futuristic",
-    "unitsPerTurn": 5,
-    "maxTurns": 0,
-    "teaserText": "",
-    "startText": "",
-    "winText": "",
-    "loseText": "",
-    "startAudio": "",
-    "winAudio": "",
-    "loseAudio": "",
-    "star2": {
-        "metric": "turns",
-        "op": "lt",
-        "value": 6
-    },
-    "star3": {
-        "metric": "casualties",
-        "op": "eq",
-        "value": 0
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-enemy",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "aggressive",
-        "yellow": "aggressive",
-        "purple": "aggressive"
-    },
-    "tokens": [
-        {
-            "type": "wall",
-            "col": 4,
-            "row": 0
-        },
-        {
-            "type": "wall",
-            "col": 5,
-            "row": 0
-        },
-        {
-            "type": "wall",
-            "col": 6,
-            "row": 0
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 1
-        },
-        {
-            "type": "palisade",
-            "col": 5,
-            "row": 1
-        }
-    ],
-    "sort": 0,
-    "updatedAt": 1792738765958,
     "armies": [
         {
             "type": "fighter",

@@ -150,6 +150,42 @@
             "land"
         ]
     ],
+    "category": "historical",
+    "period": "modern",
+    "unitsPerTurn": 1,
+    "maxTurns": 0,
+    "teaserText": "",
+    "startText": "",
+    "winText": "",
+    "loseText": "",
+    "startAudio": "",
+    "winAudio": "",
+    "loseAudio": "",
+    "star2": {
+        "metric": "turns",
+        "op": "lt",
+        "value": 6
+    },
+    "star3": {
+        "metric": "casualties",
+        "op": "eq",
+        "value": 0
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-enemy",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "aggressive",
+        "yellow": "aggressive",
+        "purple": "aggressive"
+    },
+    "tokens": [],
+    "sort": 0,
+    "updatedAt": 1792247530571,
     "height": [
         [
             1,
@@ -294,41 +330,5 @@
             0,
             0
         ]
-    ],
-    "category": "historical",
-    "period": "modern",
-    "unitsPerTurn": 1,
-    "maxTurns": 0,
-    "teaserText": "",
-    "startText": "",
-    "winText": "",
-    "loseText": "",
-    "startAudio": "",
-    "winAudio": "",
-    "loseAudio": "",
-    "star2": {
-        "metric": "turns",
-        "op": "lt",
-        "value": 6
-    },
-    "star3": {
-        "metric": "casualties",
-        "op": "eq",
-        "value": 0
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-enemy",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "aggressive",
-        "yellow": "aggressive",
-        "purple": "aggressive"
-    },
-    "tokens": [],
-    "sort": 0,
-    "updatedAt": 1792247530571
+    ]
 }

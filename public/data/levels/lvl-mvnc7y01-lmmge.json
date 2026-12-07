@@ -150,6 +150,73 @@
             "land"
         ]
     ],
+    "category": "skirmish",
+    "period": "ancient",
+    "unitsPerTurn": 5,
+    "maxTurns": 0,
+    "teaserText": "",
+    "startText": "",
+    "winText": "",
+    "loseText": "",
+    "startAudio": "",
+    "winAudio": "",
+    "loseAudio": "",
+    "star2": {
+        "metric": "turns",
+        "op": "lt",
+        "value": 6
+    },
+    "star3": {
+        "metric": "casualties",
+        "op": "eq",
+        "value": 0
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-enemy",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "aggressive",
+        "yellow": "aggressive",
+        "purple": "aggressive"
+    },
+    "tokens": [
+        {
+            "type": "palisade",
+            "col": 8,
+            "row": 0
+        },
+        {
+            "type": "palisade",
+            "col": 8,
+            "row": 1
+        },
+        {
+            "type": "palisade",
+            "col": 9,
+            "row": 2
+        },
+        {
+            "type": "palisade",
+            "col": 10,
+            "row": 2
+        },
+        {
+            "type": "wall",
+            "col": 7,
+            "row": 2
+        },
+        {
+            "type": "wall",
+            "col": 8,
+            "row": 2
+        }
+    ],
+    "sort": 6,
+    "updatedAt": 1792912028184,
     "height": [
         [
             1,
@@ -295,73 +362,6 @@
             0
         ]
     ],
-    "category": "skirmish",
-    "period": "ancient",
-    "unitsPerTurn": 5,
-    "maxTurns": 0,
-    "teaserText": "",
-    "startText": "",
-    "winText": "",
-    "loseText": "",
-    "startAudio": "",
-    "winAudio": "",
-    "loseAudio": "",
-    "star2": {
-        "metric": "turns",
-        "op": "lt",
-        "value": 6
-    },
-    "star3": {
-        "metric": "casualties",
-        "op": "eq",
-        "value": 0
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-enemy",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "aggressive",
-        "yellow": "aggressive",
-        "purple": "aggressive"
-    },
-    "tokens": [
-        {
-            "type": "palisade",
-            "col": 8,
-            "row": 0
-        },
-        {
-            "type": "palisade",
-            "col": 8,
-            "row": 1
-        },
-        {
-            "type": "palisade",
-            "col": 9,
-            "row": 2
-        },
-        {
-            "type": "palisade",
-            "col": 10,
-            "row": 2
-        },
-        {
-            "type": "wall",
-            "col": 7,
-            "row": 2
-        },
-        {
-            "type": "wall",
-            "col": 8,
-            "row": 2
-        }
-    ],
-    "sort": 6,
-    "updatedAt": 1792912028184,
     "armies": [
         {
             "type": "u-mvgpbg68f593",

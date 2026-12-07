@@ -106,6 +106,63 @@
             "land"
         ]
     ],
+    "category": "tutorial",
+    "period": "ancient",
+    "unitsPerTurn": 10,
+    "maxTurns": 20,
+    "teaserText": "Chaaaarge!",
+    "startText": "[old drunk]\"Good news, Anthony! You've been promoted. You now have a horse... He's stubborn, poorly disciplined and has a tendency to kick his superiors. You'll get along just fine.\"\n\nAnthony had ridden a donkey as a boy, though the donkey had generally been the one making decisions. This horse possessed an expression of profound mistrust.\n\n[confident] Anthony mounted.\n\n[uneasy] The horse shifted.\n\n[hesitant] Anthony reconsidered.\n\n[deadpan] The horse did not.",
+    "winText": "Anthony and the horse reached the end of the course without either of them suffering a fatal disappointment. His commander approved, and Anthony began to see the possibilities. A horse could carry him into battle, carry him away from battle and, if properly persuaded, carry him past an unpleasant conversation.",
+    "loseText": "A horse is not a cart, and it will not necessarily go where you wish simply because you are sitting on it. Learn to control your mount, keep your balance and watch where you are going. The ground is considerably less forgiving than it looks.",
+    "startAudio": "A Gift from the Commander-intro-mw50eroj.mp3",
+    "winAudio": "",
+    "loseAudio": "",
+    "star2": {
+        "metric": "turns",
+        "op": "lte",
+        "value": 12
+    },
+    "star3": {
+        "metric": "turns",
+        "op": "lte",
+        "value": 10
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-enemy",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "aggressive",
+        "yellow": "aggressive",
+        "purple": "aggressive"
+    },
+    "tokens": [
+        {
+            "type": "palisade",
+            "col": 0,
+            "row": 6
+        },
+        {
+            "type": "palisade",
+            "col": 2,
+            "row": 6
+        },
+        {
+            "type": "palisade",
+            "col": 2,
+            "row": 7
+        },
+        {
+            "type": "palisade",
+            "col": 1,
+            "row": 6
+        }
+    ],
+    "sort": 9,
+    "updatedAt": 1794421138068,
     "height": [
         [
             0,
@@ -207,63 +264,6 @@
             0
         ]
     ],
-    "category": "tutorial",
-    "period": "ancient",
-    "unitsPerTurn": 10,
-    "maxTurns": 20,
-    "teaserText": "Chaaaarge!",
-    "startText": "[old drunk]\"Good news, Anthony! You've been promoted. You now have a horse... He's stubborn, poorly disciplined and has a tendency to kick his superiors. You'll get along just fine.\"\n\nAnthony had ridden a donkey as a boy, though the donkey had generally been the one making decisions. This horse possessed an expression of profound mistrust.\n\n[confident] Anthony mounted.\n\n[uneasy] The horse shifted.\n\n[hesitant] Anthony reconsidered.\n\n[deadpan] The horse did not.",
-    "winText": "Anthony and the horse reached the end of the course without either of them suffering a fatal disappointment. His commander approved, and Anthony began to see the possibilities. A horse could carry him into battle, carry him away from battle and, if properly persuaded, carry him past an unpleasant conversation.",
-    "loseText": "A horse is not a cart, and it will not necessarily go where you wish simply because you are sitting on it. Learn to control your mount, keep your balance and watch where you are going. The ground is considerably less forgiving than it looks.",
-    "startAudio": "A Gift from the Commander-intro-mw50eroj.mp3",
-    "winAudio": "",
-    "loseAudio": "",
-    "star2": {
-        "metric": "turns",
-        "op": "lte",
-        "value": 12
-    },
-    "star3": {
-        "metric": "turns",
-        "op": "lte",
-        "value": 10
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-enemy",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "aggressive",
-        "yellow": "aggressive",
-        "purple": "aggressive"
-    },
-    "tokens": [
-        {
-            "type": "palisade",
-            "col": 0,
-            "row": 6
-        },
-        {
-            "type": "palisade",
-            "col": 2,
-            "row": 6
-        },
-        {
-            "type": "palisade",
-            "col": 2,
-            "row": 7
-        },
-        {
-            "type": "palisade",
-            "col": 1,
-            "row": 6
-        }
-    ],
-    "sort": 9,
-    "updatedAt": 1794421138068,
     "armies": [
         {
             "type": "u-mvgpbg68f593",

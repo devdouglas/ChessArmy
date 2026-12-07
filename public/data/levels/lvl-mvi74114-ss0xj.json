@@ -150,6 +150,42 @@
             "land"
         ]
     ],
+    "category": "skirmish",
+    "period": "ancient",
+    "unitsPerTurn": 3,
+    "maxTurns": 0,
+    "teaserText": "",
+    "startText": "",
+    "winText": "",
+    "loseText": "",
+    "startAudio": "",
+    "winAudio": "",
+    "loseAudio": "",
+    "star2": {
+        "metric": "turns",
+        "op": "lt",
+        "value": 6
+    },
+    "star3": {
+        "metric": "casualties",
+        "op": "eq",
+        "value": 0
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-ally",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "aggressive",
+        "yellow": "aggressive",
+        "purple": "aggressive"
+    },
+    "tokens": [],
+    "sort": 3,
+    "updatedAt": 1793037025902,
     "height": [
         [
             0,
@@ -295,42 +331,6 @@
             0
         ]
     ],
-    "category": "skirmish",
-    "period": "ancient",
-    "unitsPerTurn": 3,
-    "maxTurns": 0,
-    "teaserText": "",
-    "startText": "",
-    "winText": "",
-    "loseText": "",
-    "startAudio": "",
-    "winAudio": "",
-    "loseAudio": "",
-    "star2": {
-        "metric": "turns",
-        "op": "lt",
-        "value": 6
-    },
-    "star3": {
-        "metric": "casualties",
-        "op": "eq",
-        "value": 0
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-ally",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "aggressive",
-        "yellow": "aggressive",
-        "purple": "aggressive"
-    },
-    "tokens": [],
-    "sort": 3,
-    "updatedAt": 1793037025902,
     "armies": [
         {
             "type": "cohort",

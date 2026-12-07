@@ -106,6 +106,88 @@
             "land"
         ]
     ],
+    "category": "tutorial",
+    "period": "ancient",
+    "unitsPerTurn": 5,
+    "maxTurns": 0,
+    "teaserText": "The finest victory is the one that costs you the least.",
+    "startText": "[drunk angry]\"Sometimes,\" the instructor explained, \"[drunk smart]you win by making the enemy move where you want him to move. [drunk frighten]Sometimes you frighten him. [drunk whisper]Sometimes you make him think he is about to be surrounded. [drunk joking]And sometimes you allow him to discover that he would rather be somewhere else.\"\n\nAnthony considered this.\n\nIt sounded much more sensible than standing in front of a Greek spear and hoping for the best.\n\nThe exercise was simple: [simple]position the men, force the enemy to lose confidence and break his formation. [smart]A rout could achieve what a costly fight might not.\n\nAnthony was pleased to learn that there were circumstances in which making the other fellow run away counted as a victory.",
+    "winText": "[surprised] Not a scratch! Anthony decided that 'strategy' was a fine invention.",
+    "loseText": "You do not have to kill every enemy to defeat him. Use positioning and pressure to break the formation and force a rout. A battlefield is not a contest to discover which side can produce the most widows.",
+    "startAudio": "The Wise Man-s Battle-intro-mw3wkzh3.mp3",
+    "winAudio": "The Wise Man-s Battle-win-mw3wp7ez.mp3",
+    "loseAudio": "",
+    "star2": {
+        "metric": "turns",
+        "op": "lt",
+        "value": 2
+    },
+    "star3": {
+        "metric": "turns",
+        "op": "lte",
+        "value": 3
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-enemy",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "defensive",
+        "yellow": "aggressive",
+        "purple": "aggressive"
+    },
+    "tokens": [
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 0
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 1
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 2
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 3
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 4
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 5
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 6
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 7
+        },
+        {
+            "type": "palisade",
+            "col": 4,
+            "row": 8
+        }
+    ],
+    "sort": 14,
+    "updatedAt": 1794422722320,
     "height": [
         [
             0,
@@ -207,88 +289,6 @@
             0
         ]
     ],
-    "category": "tutorial",
-    "period": "ancient",
-    "unitsPerTurn": 5,
-    "maxTurns": 0,
-    "teaserText": "The finest victory is the one that costs you the least.",
-    "startText": "[drunk angry]\"Sometimes,\" the instructor explained, \"[drunk smart]you win by making the enemy move where you want him to move. [drunk frighten]Sometimes you frighten him. [drunk whisper]Sometimes you make him think he is about to be surrounded. [drunk joking]And sometimes you allow him to discover that he would rather be somewhere else.\"\n\nAnthony considered this.\n\nIt sounded much more sensible than standing in front of a Greek spear and hoping for the best.\n\nThe exercise was simple: [simple]position the men, force the enemy to lose confidence and break his formation. [smart]A rout could achieve what a costly fight might not.\n\nAnthony was pleased to learn that there were circumstances in which making the other fellow run away counted as a victory.",
-    "winText": "[surprised] Not a scratch! Anthony decided that 'strategy' was a fine invention.",
-    "loseText": "You do not have to kill every enemy to defeat him. Use positioning and pressure to break the formation and force a rout. A battlefield is not a contest to discover which side can produce the most widows.",
-    "startAudio": "The Wise Man-s Battle-intro-mw3wkzh3.mp3",
-    "winAudio": "The Wise Man-s Battle-win-mw3wp7ez.mp3",
-    "loseAudio": "",
-    "star2": {
-        "metric": "turns",
-        "op": "lt",
-        "value": 2
-    },
-    "star3": {
-        "metric": "turns",
-        "op": "lte",
-        "value": 3
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-enemy",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "defensive",
-        "yellow": "aggressive",
-        "purple": "aggressive"
-    },
-    "tokens": [
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 0
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 1
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 2
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 3
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 4
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 5
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 6
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 7
-        },
-        {
-            "type": "palisade",
-            "col": 4,
-            "row": 8
-        }
-    ],
-    "sort": 14,
-    "updatedAt": 1794422722320,
     "armies": [
         {
             "type": "cohort",

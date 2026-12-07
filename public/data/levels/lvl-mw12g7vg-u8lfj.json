@@ -150,6 +150,53 @@
             "rock"
         ]
     ],
+    "category": "historical",
+    "period": "ancient",
+    "unitsPerTurn": 6,
+    "maxTurns": 0,
+    "teaserText": "",
+    "startText": "",
+    "winText": "",
+    "loseText": "",
+    "startAudio": "",
+    "winAudio": "",
+    "loseAudio": "",
+    "star2": {
+        "metric": "turns",
+        "op": "lt",
+        "value": 6
+    },
+    "star3": {
+        "metric": "casualties",
+        "op": "eq",
+        "value": 0
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-enemy",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "advance",
+        "yellow": "advance",
+        "purple": "advance"
+    },
+    "tokens": [
+        {
+            "type": "notouch",
+            "col": 2,
+            "row": 0
+        },
+        {
+            "type": "notouch",
+            "col": 0,
+            "row": 0
+        }
+    ],
+    "sort": 1,
+    "updatedAt": 1793734686449,
     "height": [
         [
             0,
@@ -295,53 +342,6 @@
             3
         ]
     ],
-    "category": "historical",
-    "period": "ancient",
-    "unitsPerTurn": 6,
-    "maxTurns": 0,
-    "teaserText": "",
-    "startText": "",
-    "winText": "",
-    "loseText": "",
-    "startAudio": "",
-    "winAudio": "",
-    "loseAudio": "",
-    "star2": {
-        "metric": "turns",
-        "op": "lt",
-        "value": 6
-    },
-    "star3": {
-        "metric": "casualties",
-        "op": "eq",
-        "value": 0
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-enemy",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "advance",
-        "yellow": "advance",
-        "purple": "advance"
-    },
-    "tokens": [
-        {
-            "type": "notouch",
-            "col": 2,
-            "row": 0
-        },
-        {
-            "type": "notouch",
-            "col": 0,
-            "row": 0
-        }
-    ],
-    "sort": 1,
-    "updatedAt": 1793734686449,
     "armies": [
         {
             "type": "hoplite",

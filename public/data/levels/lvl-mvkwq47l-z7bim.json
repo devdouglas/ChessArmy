@@ -205,6 +205,42 @@
             "rock"
         ]
     ],
+    "category": "historical",
+    "period": "ancient",
+    "unitsPerTurn": 5,
+    "maxTurns": 0,
+    "teaserText": "Alexander vs Darius",
+    "startText": "The day history changed forever",
+    "winText": "",
+    "loseText": "They are superior in numbers... find their weak spot.",
+    "startAudio": "",
+    "winAudio": "",
+    "loseAudio": "",
+    "star2": {
+        "metric": "turns",
+        "op": "lt",
+        "value": 6
+    },
+    "star3": {
+        "metric": "casualties",
+        "op": "eq",
+        "value": 0
+    },
+    "armyControls": {
+        "red": "player",
+        "blue": "ai-enemy",
+        "yellow": "ai-enemy",
+        "purple": "ai-enemy"
+    },
+    "aiStyles": {
+        "red": "aggressive",
+        "blue": "defensive",
+        "yellow": "advance",
+        "purple": "defensive"
+    },
+    "tokens": [],
+    "sort": 0,
+    "updatedAt": 1792761712647,
     "height": [
         [
             0,
@@ -405,42 +441,6 @@
             3
         ]
     ],
-    "category": "historical",
-    "period": "ancient",
-    "unitsPerTurn": 5,
-    "maxTurns": 0,
-    "teaserText": "Alexander vs Darius",
-    "startText": "The day history changed forever",
-    "winText": "",
-    "loseText": "They are superior in numbers... find their weak spot.",
-    "startAudio": "",
-    "winAudio": "",
-    "loseAudio": "",
-    "star2": {
-        "metric": "turns",
-        "op": "lt",
-        "value": 6
-    },
-    "star3": {
-        "metric": "casualties",
-        "op": "eq",
-        "value": 0
-    },
-    "armyControls": {
-        "red": "player",
-        "blue": "ai-enemy",
-        "yellow": "ai-enemy",
-        "purple": "ai-enemy"
-    },
-    "aiStyles": {
-        "red": "aggressive",
-        "blue": "defensive",
-        "yellow": "advance",
-        "purple": "defensive"
-    },
-    "tokens": [],
-    "sort": 0,
-    "updatedAt": 1792761712647,
     "armies": [
         {
             "type": "archer",
